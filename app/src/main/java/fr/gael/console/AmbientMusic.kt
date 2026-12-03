@@ -1,93 +1,111 @@
 package fr.gael.console
 
+import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
+import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
+/** Écrit un fichier WAV (PCM 16 bits mono). */
+fun writeWav(file: File, pcm: ShortArray, rate: Int) {
+    file.parentFile?.mkdirs()
+    val data = pcm.size * 2
+    val buf = java.nio.ByteBuffer.allocate(44 + data).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+    buf.put("RIFF".toByteArray()); buf.putInt(36 + data); buf.put("WAVE".toByteArray())
+    buf.put("fmt ".toByteArray()); buf.putInt(16); buf.putShort(1); buf.putShort(1)
+    buf.putInt(rate); buf.putInt(rate * 2); buf.putShort(2); buf.putShort(16)
+    buf.put("data".toByteArray()); buf.putInt(data)
+    pcm.forEach { buf.putShort(it) }
+    val tmp = File(file.path + ".tmp")
+    tmp.writeBytes(buf.array())
+    tmp.renameTo(file)
+}
+
 /**
- * Musique d'ambiance générée par l'appli : nappes douces sur 4 accords qui bouclent,
- * avec quelques notes cristallines et un écho. Aucun fichier audio nécessaire.
+ * Musique d'ambiance générée par l'appli : nappes douces sur 4 accords qui bouclent.
+ * Le son est écrit une fois dans un fichier WAV puis lu en boucle par le lecteur d'Android.
  */
-class AmbientMusic {
+class AmbientMusic(private val context: Context, private val onStatus: (String) -> Unit) {
     private val rate = 22050
-    private var thread: Thread? = null
-    @Volatile private var running = false
-    @Volatile private var track: AudioTrack? = null
-    @Volatile private var wantPlay = false
-    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-
-    fun start(volume: Float = 0.35f) {
-        wantPlay = true
-        if (running && thread?.isAlive == true) {
-            track?.play()
-            return
-        }
-        running = true
-        thread = Thread {
-            val pcm = generate()
-            val t = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build(),
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(rate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build(),
-                )
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .setBufferSizeInBytes(rate) // ~0,5 s
-                .build()
-            t.setVolume(volume)
-            track = t
-            if (running && wantPlay) t.play()
-            var pos = 0
-            val chunk = 2048
-            while (running) {
-                val n = minOf(chunk, pcm.size - pos)
-                val written = t.write(pcm, pos, n)
-                if (written < 0) break
-                pos = (pos + written) % pcm.size
-            }
-            runCatching { t.stop() }
-            t.release()
-            track = null
-            // La piste a été coupée par le système (sortie audio changée, etc.) :
-            // on se remet en état de redémarrer au prochain resume().
-            if (running) {
-                running = false
-                if (wantPlay) handler.postDelayed({ if (wantPlay) start() }, 500)
-            }
-        }.apply {
-            name = "ambiance"
-            priority = Thread.MIN_PRIORITY
-            start()
-        }
-    }
-
-    /** Met en pause (l'écriture se bloque d'elle-même tant que la piste est en pause). */
-    fun pause() {
-        wantPlay = false
-        runCatching { track?.pause() }
-    }
+    private val main = Handler(Looper.getMainLooper())
+    private var player: MediaPlayer? = null
+    private var preparing = false
+    private var wantPlay = false
 
     fun resume() {
         wantPlay = true
-        if (!running || thread?.isAlive != true) { running = false; start() } else runCatching { track?.play() }
+        val p = player
+        if (p != null) {
+            runCatching { if (!p.isPlaying) p.start() }
+            onStatus("En lecture")
+            return
+        }
+        if (preparing) return
+        preparing = true
+        onStatus("Préparation de la musique…")
+        Thread {
+            val file = File(context.filesDir, "audio/ambiance_v1.wav")
+            val ok = runCatching { if (!file.exists() || file.length() < 1000) writeWav(file, generate(), rate) }
+            main.post {
+                if (ok.isFailure) {
+                    preparing = false
+                    onStatus("Erreur de création : " + ok.exceptionOrNull()?.message)
+                } else {
+                    createPlayer(file)
+                }
+            }
+        }.apply { priority = Thread.MIN_PRIORITY; start() }
+    }
+
+    private fun createPlayer(file: File) {
+        try {
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            mp.setDataSource(file.absolutePath)
+            mp.isLooping = true
+            mp.setVolume(0.45f, 0.45f)
+            mp.setOnErrorListener { _, what, extra ->
+                onStatus("Erreur du lecteur ($what/$extra)")
+                runCatching { player?.release() }
+                player = null
+                if (wantPlay) main.postDelayed({ if (wantPlay) resume() }, 1000)
+                true
+            }
+            mp.prepare()
+            player = mp
+            preparing = false
+            if (wantPlay) {
+                mp.start()
+                onStatus("En lecture")
+            } else {
+                onStatus("En pause")
+            }
+        } catch (e: Exception) {
+            preparing = false
+            player = null
+            onStatus("Erreur : " + (e.message ?: e.javaClass.simpleName))
+        }
+    }
+
+    fun pause() {
+        wantPlay = false
+        runCatching { player?.let { if (it.isPlaying) it.pause() } }
+        if (player != null) onStatus("En pause")
     }
 
     fun stop() {
         wantPlay = false
-        running = false
-        runCatching { track?.pause(); track?.flush(); track?.stop() }
-        thread = null
+        runCatching { player?.release() }
+        player = null
     }
 
     private fun generate(): ShortArray {

@@ -80,6 +80,7 @@ class AppState(
     var touchUnlocked by mutableStateOf(false) // déblocage temporaire (appui long sur Select)
     var brightness by mutableStateOf(prefs.getFloat("brightness", -1f))
     var musicOn by mutableStateOf(prefs.getBoolean("music", true))
+    var musicStatus by mutableStateOf("")
     var lowPowerDevice by mutableStateOf(false)
     var bgAnimations by mutableStateOf(prefs.getBoolean("bg_anim", true))
     var consoleMode by mutableStateOf(prefs.getBoolean("console_mode", false))

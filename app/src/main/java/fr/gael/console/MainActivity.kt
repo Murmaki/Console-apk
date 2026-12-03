@@ -36,8 +36,8 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
     private lateinit var state: AppState
     private lateinit var inputManager: InputManager
     private lateinit var audio: AudioManager
-    private val music = AmbientMusic()
-    private val sfx = Sfx()
+    private lateinit var music: AmbientMusic
+    private lateinit var sfx: Sfx
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
 
     private var selectDownAt = 0L
@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
             }
         })
 
+        music = AmbientMusic(this) { state.musicStatus = it }
+        sfx = Sfx(this)
         sfx.enabled = state.sfxOn
         state.currentBuild = Updater.currentBuild(this)
         checkUpdate(silent = true)

@@ -497,7 +497,10 @@ private fun GeneralSection(state: AppState) {
         SettingRow(state, 0, "Choisir une image de fond", "Une photo de ton téléphone, prioritaire sur celle du thème")
         SettingRow(state, 1, "Retirer l'image de fond perso", if (state.customBackground == null) "Aucune image perso" else "Image perso active")
         SettingRow(state, 2, "Définir comme écran d'accueil", "Ouvre le réglage Android de l'appli d'accueil par défaut")
-        SettingRow(state, 3, "Musique d'ambiance", "Nappes douces façon menu de console, coupées pendant les jeux") {
+        SettingRow(
+            state, 3, "Musique d'ambiance",
+            "Nappes douces, coupées pendant les jeux" + if (state.musicStatus.isNotEmpty()) " · État : " + state.musicStatus else "",
+        ) {
             Switch(state.musicOn, theme)
         }
         SettingRow(

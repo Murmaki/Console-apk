@@ -1,62 +1,50 @@
 package fr.gael.console
 
+import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
+import android.media.SoundPool
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
-/** Sons de l'interface, générés par l'appli (pas les clics système, que "Ne pas déranger" coupe). */
-class Sfx {
+/** Sons de l'interface, générés par l'appli puis joués avec SoundPool (pas les clics système). */
+class Sfx(private val context: Context) {
     enum class Kind { MOVE, CONFIRM, BACK, LAUNCH }
 
     private val rate = 22050
-    private val tracks = HashMap<Kind, AudioTrack>()
+    private val ids = java.util.concurrent.ConcurrentHashMap<Kind, Int>()
+    private val pool = SoundPool.Builder()
+        .setMaxStreams(4)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build(),
+        )
+        .build()
     var enabled = true
 
     init {
         Thread {
-            Kind.entries.forEach { k -> runCatching { tracks[k] = build(generate(k)) } }
+            Kind.entries.forEach { k ->
+                runCatching {
+                    val f = File(context.filesDir, "audio/sfx_" + k.name.lowercase() + "_v1.wav")
+                    if (!f.exists() || f.length() < 100) writeWav(f, generate(k), rate)
+                    ids[k] = pool.load(f.absolutePath, 1)
+                }
+            }
         }.apply { priority = Thread.MIN_PRIORITY; start() }
     }
 
     fun play(kind: Kind) {
         if (!enabled) return
-        val t = tracks[kind] ?: return
-        runCatching {
-            t.pause()
-            t.playbackHeadPosition = 0
-            t.play()
-        }
+        val id = ids[kind] ?: return
+        pool.play(id, 0.7f, 0.7f, 1, 0, 1f)
     }
 
     fun release() {
-        tracks.values.forEach { runCatching { it.release() } }
-        tracks.clear()
-    }
-
-    private fun build(pcm: ShortArray): AudioTrack {
-        val t = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build(),
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(rate)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build(),
-            )
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .setBufferSizeInBytes(pcm.size * 2)
-            .build()
-        t.write(pcm, 0, pcm.size)
-        t.setVolume(0.5f)
-        return t
+        pool.release()
     }
 
     private fun tone(out: FloatArray, start: Int, freq: Float, len: Int, gain: Float, decay: Float) {
