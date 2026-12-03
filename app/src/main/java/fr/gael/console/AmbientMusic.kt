@@ -17,10 +17,11 @@ class AmbientMusic {
     @Volatile private var running = false
     @Volatile private var track: AudioTrack? = null
     @Volatile private var wantPlay = false
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
     fun start(volume: Float = 0.35f) {
         wantPlay = true
-        if (running) {
+        if (running && thread?.isAlive == true) {
             track?.play()
             return
         }
@@ -58,6 +59,12 @@ class AmbientMusic {
             runCatching { t.stop() }
             t.release()
             track = null
+            // La piste a été coupée par le système (sortie audio changée, etc.) :
+            // on se remet en état de redémarrer au prochain resume().
+            if (running) {
+                running = false
+                if (wantPlay) handler.postDelayed({ if (wantPlay) start() }, 500)
+            }
         }.apply {
             name = "ambiance"
             priority = Thread.MIN_PRIORITY
@@ -73,7 +80,7 @@ class AmbientMusic {
 
     fun resume() {
         wantPlay = true
-        if (!running) start() else runCatching { track?.play() }
+        if (!running || thread?.isAlive != true) { running = false; start() } else runCatching { track?.play() }
     }
 
     fun stop() {

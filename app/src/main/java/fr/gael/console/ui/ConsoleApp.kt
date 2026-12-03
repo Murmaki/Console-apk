@@ -48,6 +48,7 @@ fun ConsoleApp(state: AppState) {
         }
 
         QuickMenuOverlay(state)
+        LaunchOverlay(state)
 
         val message = state.toast
         AnimatedVisibility(

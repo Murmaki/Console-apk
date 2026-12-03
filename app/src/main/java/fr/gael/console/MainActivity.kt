@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
     private lateinit var inputManager: InputManager
     private lateinit var audio: AudioManager
     private val music = AmbientMusic()
+    private val sfx = Sfx()
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
 
     private var selectDownAt = 0L
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
             }
         })
 
+        sfx.enabled = state.sfxOn
         state.currentBuild = Updater.currentBuild(this)
         checkUpdate(silent = true)
 
@@ -81,6 +83,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         refreshController()
         reloadApps()
         if (state.musicOn) music.resume()
+        state.launching = null
         if (state.consoleMode) applyConsoleMode(true, askPermission = false)
     }
 
@@ -92,6 +95,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
 
     override fun onDestroy() {
         music.stop()
+        sfx.release()
         super.onDestroy()
     }
 
@@ -404,7 +408,11 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         }
     }
 
-    override fun navSound() {
-        window.decorView.playSoundEffect(SoundEffectConstants.CLICK)
+    override fun sound(kind: Sfx.Kind) {
+        sfx.play(kind)
+    }
+
+    override fun setSfx(on: Boolean) {
+        sfx.enabled = on
     }
 }

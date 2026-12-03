@@ -18,7 +18,8 @@ interface Host {
     fun volumeLevel(): Float
     fun pickBackground()
     fun openHomeSettings()
-    fun navSound()
+    fun sound(kind: Sfx.Kind)
+    fun setSfx(on: Boolean)
     fun checkUpdate(silent: Boolean)
     fun installUpdate()
     fun setMusic(on: Boolean)
@@ -76,6 +77,8 @@ class AppState(
     var lowPowerDevice by mutableStateOf(false)
     var bgAnimations by mutableStateOf(prefs.getBoolean("bg_anim", true))
     var consoleMode by mutableStateOf(prefs.getBoolean("console_mode", false))
+    var sfxOn by mutableStateOf(prefs.getBoolean("sfx", true))
+    var launching by mutableStateOf<Tile?>(null) // appli en cours de lancement (animation)
     var volume by mutableStateOf(0.5f)
     var toast by mutableStateOf<String?>(null)
 
@@ -137,7 +140,7 @@ class AppState(
         0 -> 1 + themeEntries().size
         1 -> 1 + REMAPPABLE.size + 1
         2 -> allApps().size
-        3 -> 6
+        3 -> 7
         else -> 2
     }
 
@@ -154,7 +157,14 @@ class AppState(
 
     fun handle(action: Action) {
         if (listeningFor != null) return
-        host.navSound()
+        if (launching != null) return
+        host.sound(
+            when (action) {
+                Action.BACK -> Sfx.Kind.BACK
+                Action.CONFIRM -> if (!quickOpen && focusedTile() != null && screen == Screen.HOME || (!quickOpen && screen == Screen.DETAILS && detailsFocus == 0)) Sfx.Kind.LAUNCH else Sfx.Kind.CONFIRM
+                else -> Sfx.Kind.MOVE
+            },
+        )
         if (quickOpen) {
             handleQuick(action); return
         }
@@ -173,11 +183,23 @@ class AppState(
             Action.RIGHT -> if (n > 0) tabFocus[tab] = (focusIndex() + 1).coerceAtMost(n - 1)
             Action.PREV_TAB, Action.UP -> tab = (tab - 1 + TABS.size) % TABS.size
             Action.NEXT_TAB, Action.DOWN -> if (tab == TABS.size - 1) openSettings() else tab = tab + 1
-            Action.CONFIRM -> focusedTile()?.let { host.launch(it) }
+            Action.CONFIRM -> focusedTile()?.let { launchTile(it) }
             Action.DETAILS -> focusedTile()?.let { openDetails(it) }
             Action.QUICK_MENU -> openQuick()
             Action.SETTINGS -> openSettings()
             Action.BACK -> Unit
+        }
+    }
+
+    /** Animation de lancement (zoom + fondu), puis ouverture de l'appli. */
+    fun launchTile(t: Tile) {
+        if (launching != null) return
+        launching = t
+        scope.launch {
+            delay(650)
+            host.launch(t)
+            delay(1200)
+            launching = null
         }
     }
 
@@ -192,7 +214,7 @@ class AppState(
         when (a) {
             Action.LEFT, Action.UP -> detailsFocus = 0
             Action.RIGHT, Action.DOWN -> detailsFocus = 1
-            Action.CONFIRM -> if (detailsFocus == 0) host.launch(t) else host.openAppInfo(t)
+            Action.CONFIRM -> if (detailsFocus == 0) launchTile(t) else host.openAppInfo(t)
             Action.BACK, Action.DETAILS -> screen = Screen.HOME
             Action.QUICK_MENU -> openQuick()
             Action.SETTINGS -> openSettings()
@@ -325,6 +347,11 @@ class AppState(
                 4 -> {
                     bgAnimations = !bgAnimations
                     prefs.edit().putBoolean("bg_anim", bgAnimations).apply()
+                }
+                6 -> {
+                    sfxOn = !sfxOn
+                    prefs.edit().putBoolean("sfx", sfxOn).apply()
+                    host.setSfx(sfxOn)
                 }
                 else -> {
                     consoleMode = !consoleMode

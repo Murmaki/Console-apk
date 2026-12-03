@@ -511,6 +511,9 @@ private fun GeneralSection(state: AppState) {
         ) {
             Switch(state.consoleMode, theme)
         }
+        SettingRow(state, 6, "Sons de navigation", "Petits sons quand tu te déplaces, valides ou lances une appli") {
+            Switch(state.sfxOn, theme)
+        }
         Text("Adresse du catalogue de thèmes (fichier index.json sur GitHub)", color = theme.mutedColor, fontSize = 13.sp,
             modifier = Modifier.padding(top = 6.dp))
         OutlinedTextField(
