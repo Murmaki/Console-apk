@@ -28,6 +28,7 @@ data class ConsoleTheme(
     val borderColor: Long,
     val animatedBackground: Boolean,
     val backgroundImage: String? = null, // URL distante (GitHub) ou chemin local une fois téléchargé
+    val backgroundStyle: String = "glow", // glow, wave, bubbles, pixels
 ) {
     val bg get() = Color(background.toInt())
     val surfaceColor get() = Color(surface.toInt())
@@ -45,6 +46,7 @@ data class ConsoleTheme(
         put("tileAlpha", tileAlpha.toDouble()); put("borderWidth", borderWidth.toDouble())
         put("borderColor", hex(borderColor)); put("animatedBackground", animatedBackground)
         if (backgroundImage != null) put("backgroundImage", backgroundImage)
+        put("backgroundStyle", backgroundStyle)
     }
 
     companion object {
@@ -78,6 +80,7 @@ data class ConsoleTheme(
                 borderColor = color(o, "borderColor", accent),
                 animatedBackground = o.optBoolean("animatedBackground", true),
                 backgroundImage = o.optString("backgroundImage", "").ifBlank { null },
+                backgroundStyle = o.optString("backgroundStyle", "glow").lowercase(),
             )
         }
     }

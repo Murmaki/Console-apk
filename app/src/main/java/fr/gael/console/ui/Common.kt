@@ -34,7 +34,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -84,7 +87,14 @@ fun Backdrop(theme: ConsoleTheme, customBackground: String?, animate: Boolean = 
             Image(bmp, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
         }
-        if (theme.animatedBackground && animate) AnimatedGlow(theme.accentColor, light)
+        if (theme.animatedBackground && animate) {
+            when (theme.backgroundStyle) {
+                "wave" -> AnimatedWave(theme.accentColor, light)
+                "bubbles" -> AnimatedBubbles(theme.accentColor, light)
+                "pixels" -> AnimatedPixels(theme.accentColor, light)
+                else -> AnimatedGlow(theme.accentColor, light)
+            }
+        }
     }
 }
 
@@ -180,3 +190,83 @@ fun Clock(theme: ConsoleTheme) {
 }
 
 private fun now(): String = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
+
+@Composable
+private fun loopProgress(durationMs: Int, label: String): Float {
+    val t = rememberInfiniteTransition(label = label)
+    val p by t.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMs, easing = LinearEasing), RepeatMode.Restart),
+        label = label,
+    )
+    return p
+}
+
+/** Rubans lumineux qui ondulent lentement (esprit menu de console des années 2000). */
+@Composable
+private fun AnimatedWave(accent: Color, light: Boolean) {
+    val p = loopProgress(24_000, "wave")
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val ribbons = if (light) 2 else 4
+        val step = if (light) 24f else 10f
+        for (r in 0 until ribbons) {
+            val phase = (p + r * 0.17f) * 2f * PI.toFloat()
+            val amp = h * (0.08f + 0.03f * r)
+            val baseY = h * (0.55f + 0.04f * r)
+            val path = Path()
+            var x = 0f
+            path.moveTo(0f, baseY + amp * sin(phase))
+            while (x <= w) {
+                val k = x / w * 2f * PI.toFloat()
+                path.lineTo(x, baseY + amp * sin(k * (1.1f + r * 0.15f) + phase) + amp * 0.4f * sin(k * 2.3f - phase))
+                x += step
+            }
+            drawPath(path, accent.copy(alpha = 0.22f - r * 0.04f), style = Stroke(width = (2.5f - r * 0.4f) * density))
+        }
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, accent.copy(alpha = 0.10f))), topLeft = Offset(0f, h * 0.45f), size = Size(w, h * 0.55f))
+    }
+}
+
+/** Bulles translucides qui remontent doucement. */
+@Composable
+private fun AnimatedBubbles(accent: Color, light: Boolean) {
+    val p = loopProgress(28_000, "bubbles")
+    val bubbles = remember(light) { List(if (light) 7 else 16) { i -> Triple((i * 0.173f + 0.05f) % 1f, (i * 0.379f) % 1f, 0.4f + (i % 4) * 0.25f) } }
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        bubbles.forEachIndexed { i, (x, y0, s) ->
+            val y = ((y0 - p * s * 2f) % 1f + 1f) % 1f
+            val r = h * (0.03f + 0.025f * s)
+            val c = Offset(x * w + sin((p * 6f + i) * PI.toFloat()) * r * 0.6f, y * (h + 2 * r) - r)
+            drawCircle(accent.copy(alpha = 0.10f), radius = r, center = c)
+            drawCircle(accent.copy(alpha = 0.35f), radius = r, center = c, style = Stroke(width = 1.5f * density))
+            drawCircle(Color.White.copy(alpha = 0.25f), radius = r * 0.18f, center = Offset(c.x - r * 0.35f, c.y - r * 0.35f))
+        }
+    }
+}
+
+/** Gros pixels qui défilent + lignes de balayage façon vieil écran. */
+@Composable
+private fun AnimatedPixels(accent: Color, light: Boolean) {
+    val p = loopProgress(20_000, "pixels")
+    val blocks = remember(light) { List(if (light) 10 else 24) { i -> Triple((i * 0.211f) % 1f, (i * 0.437f + 0.1f) % 1f, 1 + i % 3) } }
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val px = 6f * density
+        blocks.forEach { (x0, y, k) ->
+            val x = ((x0 + p * k * 0.5f) % 1f) * w
+            drawRect(accent.copy(alpha = 0.10f + 0.06f * k), topLeft = Offset((x / px).toInt() * px, (y * h / px).toInt() * px), size = Size(px * k, px * k))
+        }
+        if (!light) {
+            var yy = 0f
+            while (yy < h) {
+                drawRect(Color.Black.copy(alpha = 0.18f), topLeft = Offset(0f, yy), size = Size(w, density))
+                yy += 3f * density
+            }
+        }
+    }
+}
