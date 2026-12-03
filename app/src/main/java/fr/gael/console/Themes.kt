@@ -105,7 +105,7 @@ class ThemeStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("themes", Context.MODE_PRIVATE)
 
     var catalogUrl: String
-        get() = prefs.getString("catalog", DEFAULT_CATALOG) ?: DEFAULT_CATALOG
+        get() = (prefs.getString("catalog", DEFAULT_CATALOG) ?: DEFAULT_CATALOG).let { if (it == OLD_DEFAULT || it.isBlank()) DEFAULT_CATALOG else it }
         set(v) = prefs.edit().putString("catalog", v.trim()).apply()
 
     var activeId: String
@@ -128,8 +128,19 @@ class ThemeStore(private val context: Context) {
 
     /** Télécharge la liste des thèmes disponibles sur GitHub (fichier index.json). */
     suspend fun fetchCatalog(): List<ConsoleTheme> = withContext(Dispatchers.IO) {
-        val text = httpGet(catalogUrl)
-        val root = JSONObject(text)
+        val candidates = candidateUrls(catalogUrl)
+        if (candidates.isEmpty()) error("adresse vide")
+        var text: String? = null
+        var lastError: Throwable? = null
+        for (url in candidates) {
+            try {
+                text = httpGet(url)
+                break
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        val root = JSONObject(text ?: throw (lastError ?: IllegalStateException("introuvable")))
         val arr = root.getJSONArray("themes")
         (0 until arr.length()).mapNotNull { runCatching { ConsoleTheme.fromJson(arr.getJSONObject(it)) }.getOrNull() }
             .filter { t -> BuiltInThemes.all.none { it.id == t.id } }
@@ -181,6 +192,29 @@ class ThemeStore(private val context: Context) {
 
     companion object {
         // À remplacer par l'adresse de ton dépôt de thèmes (modifiable dans Paramètres > Général).
-        const val DEFAULT_CATALOG = "https://raw.githubusercontent.com/TON-PSEUDO/console-themes/main/index.json"
+        const val DEFAULT_CATALOG = "https://github.com/Murmaki/Console-apk"
+        private const val OLD_DEFAULT = "https://raw.githubusercontent.com/TON-PSEUDO/console-themes/main/index.json"
+
+        /**
+         * Accepte un lien de dépôt GitHub (github.com/pseudo/depot), un lien vers un dossier
+         * ou un fichier .json, et en déduit les adresses "raw" à essayer.
+         */
+        fun candidateUrls(input: String): List<String> {
+            val u = input.trim().removeSuffix("/")
+            if (u.isEmpty()) return emptyList()
+            if (u.contains("raw.githubusercontent.com") || (u.endsWith(".json") && !u.contains("github.com/"))) return listOf(u)
+            val m = Regex("""github\.com/([^/]+)/([^/]+)(?:/(?:tree|blob)/([^/]+)(/.*)?)?""").find(u) ?: return listOf(u)
+            val owner = m.groupValues[1]
+            val repo = m.groupValues[2].removeSuffix(".git")
+            val branch = m.groupValues[3]
+            val path = m.groupValues[4].trim('/')
+            val branches = if (branch.isNotEmpty()) listOf(branch) else listOf("main", "master")
+            val files = when {
+                path.endsWith(".json") -> listOf(path)
+                path.isNotEmpty() -> listOf("$path/index.json")
+                else -> listOf("themes-repo/index.json", "index.json", "themes/index.json")
+            }
+            return branches.flatMap { b -> files.map { f -> "https://raw.githubusercontent.com/$owner/$repo/$b/$f" } }
+        }
     }
 }

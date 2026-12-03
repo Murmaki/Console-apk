@@ -349,7 +349,12 @@ class AppState(
                     remoteThemes = it
                     catalogStatus = if (it.isEmpty()) "Aucun nouveau thème dans le catalogue" else it.size.toString() + " thème(s) disponible(s)"
                 }
-                .onFailure { catalogStatus = "Catalogue injoignable : vérifie l'adresse dans Général" }
+                .onFailure {
+                    val why = it.message ?: "erreur"
+                    catalogStatus = if (why.contains("404")) "Aucun index.json trouvé à cette adresse"
+                    else if (it is org.json.JSONException) "Le fichier trouvé n'est pas un catalogue de thèmes"
+                    else "Catalogue injoignable ($why)"
+                }
         }
     }
 

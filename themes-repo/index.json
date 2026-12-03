@@ -1,34 +1,11 @@
 {
   "themes": [
-    {
-      "id": "ocean",
-      "name": "Océan",
-      "author": "Gael",
-      "background": "#020B14",
-      "surface": "#0B1E2E",
-      "accent": "#3FB8FF",
-      "text": "#EAF6FF",
-      "tileShape": "rounded",
-      "tileFill": "#0F2A40",
-      "tileAlpha": 1.0,
-      "borderWidth": 0,
-      "animatedBackground": true
-    },
-    {
-      "id": "verre-rose",
-      "name": "Verre rose",
-      "author": "Gael",
-      "background": "#14060F",
-      "surface": "#2A1020",
-      "accent": "#FF7AB6",
-      "text": "#FFFFFF",
-      "tileShape": "circle",
-      "tileFill": "#FFFFFF",
-      "tileAlpha": 0.15,
-      "borderWidth": 1,
-      "borderColor": "#80FFFFFF",
-      "animatedBackground": true,
-      "backgroundImage": "https://raw.githubusercontent.com/TON-PSEUDO/console-themes/main/fonds/verre-rose.jpg"
-    }
+    { "id": "ocean", "name": "Océan", "author": "Gael", "background": "#020B14", "surface": "#0B1E2E", "accent": "#3FB8FF", "text": "#EAF6FF", "tileShape": "rounded", "tileFill": "#0F2A40", "tileAlpha": 1.0, "borderWidth": 0, "animatedBackground": true },
+    { "id": "verre-rose", "name": "Verre rose", "author": "Gael", "background": "#14060F", "surface": "#2A1020", "accent": "#FF7AB6", "text": "#FFFFFF", "tileShape": "circle", "tileFill": "#FFFFFF", "tileAlpha": 0.15, "borderWidth": 1, "borderColor": "#80FFFFFF", "animatedBackground": true },
+    { "id": "foret", "name": "Forêt", "author": "Gael", "background": "#040A06", "surface": "#0F1F14", "accent": "#7BD88F", "text": "#EAF7EC", "tileShape": "circle", "tileFill": "#13281A", "tileAlpha": 1.0, "borderWidth": 0, "animatedBackground": true },
+    { "id": "lave", "name": "Lave", "author": "Gael", "background": "#0C0302", "surface": "#24100A", "accent": "#FF6B2C", "text": "#FFF1EA", "tileShape": "rounded", "tileFill": "#2B120B", "tileAlpha": 1.0, "borderWidth": 2, "borderColor": "#FF6B2C", "animatedBackground": true },
+    { "id": "arcade", "name": "Arcade", "author": "Gael", "background": "#06061A", "surface": "#141436", "accent": "#FFE14D", "text": "#FFFFFF", "tileShape": "square", "tileFill": "#1C1C4A", "tileAlpha": 1.0, "borderWidth": 2, "borderColor": "#FF4DA6", "animatedBackground": true },
+    { "id": "glace", "name": "Glace", "author": "Gael", "background": "#0A1018", "surface": "#162230", "accent": "#BDE7FF", "text": "#FFFFFF", "tileShape": "rounded", "tileFill": "#FFFFFF", "tileAlpha": 0.1, "borderWidth": 1, "borderColor": "#66BDE7FF", "animatedBackground": true },
+    { "id": "noir-pur", "name": "Noir pur (OLED)", "author": "Gael", "background": "#000000", "surface": "#0E0E0E", "accent": "#FFFFFF", "text": "#FFFFFF", "tileShape": "circle", "tileFill": "#111111", "tileAlpha": 1.0, "borderWidth": 0, "animatedBackground": false }
   ]
 }

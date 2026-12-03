@@ -288,7 +288,7 @@ private fun ThemesSection(state: AppState) {
     val listState = rememberLazyListState()
     LaunchedEffect(state.contentFocus, state.inContent) {
         if (state.inContent) {
-            val row = if (state.contentFocus == 0) 0 else 1 + (state.contentFocus - 1) / THEME_COLS
+            val row = if (state.contentFocus == 0) 0 else 2 + (state.contentFocus - 1) / THEME_COLS
             listState.animateScrollToItem(row)
         }
     }
@@ -307,6 +307,27 @@ private fun ThemesSection(state: AppState) {
                 }
                 Spacer(Modifier.width(14.dp))
                 Text(state.catalogStatus, color = theme.mutedColor, fontSize = 13.sp)
+            }
+        }
+        item {
+            Column {
+                Text(
+                    "Lien du catalogue : un dépôt GitHub (github.com/pseudo/depot) ou un fichier index.json",
+                    color = theme.mutedColor, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp),
+                )
+                OutlinedTextField(
+                    value = state.catalogUrl,
+                    onValueChange = { state.updateCatalogUrl(it) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = theme.textColor,
+                        unfocusedTextColor = theme.textColor,
+                        focusedBorderColor = theme.accentColor,
+                        unfocusedBorderColor = theme.mutedColor.copy(alpha = 0.4f),
+                        cursorColor = theme.accentColor,
+                    ),
+                )
             }
         }
         itemsIndexed(rows) { r, row ->
