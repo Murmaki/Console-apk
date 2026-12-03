@@ -180,8 +180,7 @@
    "borderWidth": 2,
    "borderColor": "#B85A24",
    "animatedBackground": true,
-   "backgroundStyle": "embers",
-   "backgroundImage": "https://raw.githubusercontent.com/Murmaki/Console-apk/main/themes-repo/fonds/feu-de-camp.jpg"
+   "backgroundStyle": "embers"
   },
   {
    "id": "royaume-dechu",
@@ -197,8 +196,7 @@
    "borderWidth": 2,
    "borderColor": "#6E7C96",
    "animatedBackground": true,
-   "backgroundStyle": "fog",
-   "backgroundImage": "https://raw.githubusercontent.com/Murmaki/Console-apk/main/themes-repo/fonds/royaume-dechu.jpg"
+   "backgroundStyle": "fog"
   },
   {
    "id": "foret-maudite",
@@ -214,8 +212,7 @@
    "borderWidth": 2,
    "borderColor": "#2F7A5C",
    "animatedBackground": true,
-   "backgroundStyle": "fog",
-   "backgroundImage": "https://raw.githubusercontent.com/Murmaki/Console-apk/main/themes-repo/fonds/foret-maudite.jpg"
+   "backgroundStyle": "fog"
   },
   {
    "id": "cathedrale",
@@ -231,8 +228,7 @@
    "borderWidth": 2,
    "borderColor": "#A87C3C",
    "animatedBackground": true,
-   "backgroundStyle": "embers",
-   "backgroundImage": "https://raw.githubusercontent.com/Murmaki/Console-apk/main/themes-repo/fonds/cathedrale.jpg"
+   "backgroundStyle": "embers"
   }
  ],
  "backgrounds": [

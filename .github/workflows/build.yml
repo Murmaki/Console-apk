@@ -28,7 +28,9 @@ jobs:
           name: Console-APK
           path: Console.apk
       # Publie l'APK tel quel dans une "Release" : téléchargeable directement depuis le téléphone.
+      # Seule la branche main publie une version (les autres branches servent juste à vérifier).
       - name: Publier l'APK
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}

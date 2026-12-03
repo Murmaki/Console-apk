@@ -38,6 +38,14 @@ val SECTIONS = listOf("Thèmes", "Fonds d'écran", "Manette", "Applis affichées
 val QUICK_ITEMS = listOf("Couper le tactile", "Luminosité", "Volume", "Paramètres", "Fermer")
 val REMAPPABLE = Action.entries.filter { it.remappable }
 const val THEME_COLS = 3
+val SHAPE_LABELS = mapOf("" to "Celle du thème", "circle" to "Rond", "rounded" to "Arrondi", "square" to "Carré")
+val ANIM_CHOICES = listOf(
+    "" to "Celle du thème", "none" to "Aucune", "glow" to "Halo", "wave" to "Vague",
+    "bubbles" to "Bulles", "pixels" to "Pixels", "embers" to "Braises", "fog" to "Brume",
+)
+
+/** Nombre de lignes simples avant la grille (thèmes : Actualiser + Forme ; fonds : Actualiser + Animation + Aucun fond). */
+fun gridStart(section: Int) = if (section == 0) 2 else 3
 
 class AppState(
     context: Context,
@@ -50,6 +58,9 @@ class AppState(
 
     // --- Données
     var tiles by mutableStateOf<List<Tile>>(emptyList())
+    // Forme des tuiles et animation du fond choisies à part ("" = celles du thème).
+    var shapeOverride by mutableStateOf(prefs.getString("shape_override", "") ?: "")
+    var animOverride by mutableStateOf(prefs.getString("anim_override", "") ?: "")
     var theme by mutableStateOf(themes.active())
     var customBackground by mutableStateOf(themes.customBackground)
     var customDim by mutableStateOf(themes.customDim)
@@ -112,6 +123,39 @@ class AppState(
 
     val updateAvailable: Boolean get() = (latestRelease?.build ?: 0) > currentBuild
 
+    init {
+        theme = withOverrides(themes.active())
+    }
+
+    /** Applique au thème la forme des tuiles et l'animation du fond choisies à part. */
+    private fun withOverrides(t: ConsoleTheme): ConsoleTheme {
+        var r = t.copy(backgroundImage = null) // le fond d'écran se choisit dans "Fonds d'écran"
+        when (shapeOverride) {
+            "circle" -> r = r.copy(tileShape = TileShape.CIRCLE)
+            "rounded" -> r = r.copy(tileShape = TileShape.ROUNDED)
+            "square" -> r = r.copy(tileShape = TileShape.SQUARE)
+        }
+        when (animOverride) {
+            "" -> Unit
+            "none" -> r = r.copy(animatedBackground = false)
+            else -> r = r.copy(animatedBackground = true, backgroundStyle = animOverride)
+        }
+        return r
+    }
+
+    fun cycleShape() {
+        val order = listOf("", "circle", "rounded", "square")
+        shapeOverride = order[(order.indexOf(shapeOverride) + 1) % order.size]
+        prefs.edit().putString("shape_override", shapeOverride).apply()
+        theme = withOverrides(themes.active())
+    }
+
+    fun cycleAnim() {
+        animOverride = ANIM_CHOICES[(ANIM_CHOICES.indexOfFirst { it.first == animOverride } + 1) % ANIM_CHOICES.size].first
+        prefs.edit().putString("anim_override", animOverride).apply()
+        theme = withOverrides(themes.active())
+    }
+
     val touchBlocked: Boolean get() = noTouch && controllerConnected && !touchUnlocked
 
     fun showToast(msg: String) {
@@ -159,8 +203,8 @@ class AppState(
     fun isInstalled(t: ConsoleTheme) = installedThemes.any { it.id == t.id }
 
     private fun contentCount(): Int = when (section) {
-        0 -> 1 + themeEntries().size
-        1 -> 1 + wallpapers.size
+        0 -> gridStart(0) + themeEntries().size
+        1 -> gridStart(1) + wallpapers.size
         2 -> 1 + REMAPPABLE.size + 1
         3 -> allApps().size
         4 -> 7
@@ -334,13 +378,14 @@ class AppState(
         val n = contentCount()
         val i = contentFocus
         if (section == 0 || section == 1) {
-            // index 0 = bouton "Actualiser", puis une grille de THEME_COLS colonnes
-            val j = i - 1
+            // quelques lignes simples, puis une grille de THEME_COLS colonnes
+            val g = gridStart(section)
+            val j = i - g
             when (a) {
-                Action.LEFT -> if (i == 0 || j % THEME_COLS == 0) inContent = false else contentFocus = i - 1
-                Action.RIGHT -> if (i > 0 && i + 1 < n && (j + 1) % THEME_COLS != 0) contentFocus = i + 1
-                Action.UP -> contentFocus = if (i == 0) 0 else if (j < THEME_COLS) 0 else i - THEME_COLS
-                Action.DOWN -> contentFocus = if (i == 0) (if (n > 1) 1 else 0) else (i + THEME_COLS).coerceAtMost(n - 1)
+                Action.LEFT -> if (i < g || j % THEME_COLS == 0) inContent = false else contentFocus = i - 1
+                Action.RIGHT -> if (i >= g && i + 1 < n && (j + 1) % THEME_COLS != 0) contentFocus = i + 1
+                Action.UP -> contentFocus = if (i <= g) (i - 1).coerceAtLeast(0) else if (j < THEME_COLS) g - 1 else i - THEME_COLS
+                Action.DOWN -> contentFocus = if (i < g) (i + 1).coerceAtMost(n - 1) else (i + THEME_COLS).coerceAtMost(n - 1)
                 Action.CONFIRM -> activateContent(i)
                 Action.BACK -> inContent = false
                 Action.SETTINGS -> screen = Screen.HOME
@@ -372,8 +417,17 @@ class AppState(
         contentFocus = i
         inContent = true
         when (section) {
-            0 -> if (i == 0) refreshCatalog() else themeEntries().getOrNull(i - 1)?.let { applyOrInstall(it) }
-            1 -> if (i == 0) refreshWallpapers() else wallpapers.getOrNull(i - 1)?.let { applyWallpaper(it) }
+            0 -> when (i) {
+                0 -> refreshCatalog()
+                1 -> cycleShape()
+                else -> themeEntries().getOrNull(i - gridStart(0))?.let { applyOrInstall(it) }
+            }
+            1 -> when (i) {
+                0 -> refreshWallpapers()
+                1 -> cycleAnim()
+                2 -> { applyCustomBackground(null); showToast("Fond retiré : couleur du thème") }
+                else -> wallpapers.getOrNull(i - gridStart(1))?.let { applyWallpaper(it) }
+            }
             2 -> when {
                 i == 0 -> changeNoTouch(!noTouch)
                 i <= REMAPPABLE.size -> {
@@ -483,7 +537,7 @@ class AppState(
     fun applyOrInstall(t: ConsoleTheme) {
         if (isInstalled(t)) {
             themes.activeId = t.id
-            theme = themes.active()
+            theme = withOverrides(themes.active())
             showToast("Thème « " + t.name + " » appliqué")
             return
         }
@@ -493,7 +547,7 @@ class AppState(
                 .onSuccess {
                     installedThemes = themes.all()
                     themes.activeId = it.id
-                    theme = themes.active()
+                    theme = withOverrides(themes.active())
                     showToast("Thème « " + it.name + " » installé et appliqué")
                 }
                 .onFailure { showToast("Échec du téléchargement du thème") }

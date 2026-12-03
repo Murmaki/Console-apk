@@ -290,7 +290,8 @@ private fun ThemesSection(state: AppState) {
     val listState = rememberLazyListState()
     LaunchedEffect(state.contentFocus, state.inContent) {
         if (state.inContent) {
-            val row = if (state.contentFocus == 0) 0 else 2 + (state.contentFocus - 1) / THEME_COLS
+            val f = state.contentFocus
+            val row = if (f < 2) f else 3 + (f - 2) / THEME_COLS
             listState.animateScrollToItem(row)
         }
     }
@@ -309,6 +310,11 @@ private fun ThemesSection(state: AppState) {
                 }
                 Spacer(Modifier.width(14.dp))
                 Text(state.catalogStatus, color = theme.mutedColor, fontSize = 13.sp)
+            }
+        }
+        item {
+            SettingRow(state, 1, "Forme des tuiles", "Indépendante du thème : touche pour changer") {
+                Chip(fr.gael.console.SHAPE_LABELS[state.shapeOverride] ?: "Celle du thème", true, theme)
             }
         }
         item {
@@ -335,7 +341,7 @@ private fun ThemesSection(state: AppState) {
         itemsIndexed(rows) { r, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEachIndexed { c, t ->
-                    val index = 1 + r * THEME_COLS + c
+                    val index = 2 + r * THEME_COLS + c
                     ThemeCard(state, t, cf(state, index), Modifier.weight(1f)) { state.activateContent(index) }
                 }
                 repeat(THEME_COLS - row.size) { Spacer(Modifier.weight(1f)) }
@@ -587,7 +593,8 @@ private fun WallpapersSection(state: AppState) {
     }
     LaunchedEffect(state.contentFocus, state.inContent) {
         if (state.inContent) {
-            val row = if (state.contentFocus == 0) 0 else 1 + (state.contentFocus - 1) / THEME_COLS
+            val f = state.contentFocus
+            val row = if (f < 3) f else 3 + (f - 3) / THEME_COLS
             listState.animateScrollToItem(row)
         }
     }
@@ -611,10 +618,21 @@ private fun WallpapersSection(state: AppState) {
                 )
             }
         }
+        item {
+            SettingRow(state, 1, "Animation du fond", "Indépendante du thème : touche pour changer") {
+                Chip(fr.gael.console.ANIM_CHOICES.firstOrNull { it.first == state.animOverride }?.second ?: "Celle du thème", true, theme)
+            }
+        }
+        item {
+            SettingRow(
+                state, 2, "Aucun fond d'écran",
+                if (state.customBackground == null) "Actif : couleur unie du thème" else "Revenir à la couleur unie du thème",
+            )
+        }
         itemsIndexed(rows) { r, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEachIndexed { c, w ->
-                    val index = 1 + r * THEME_COLS + c
+                    val index = 3 + r * THEME_COLS + c
                     val active = state.customBackground?.endsWith("/" + w.id + ".jpg") == true
                     Column(
                         Modifier
