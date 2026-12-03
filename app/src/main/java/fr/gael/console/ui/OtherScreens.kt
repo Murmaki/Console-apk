@@ -272,6 +272,7 @@ fun SettingsScreen(state: AppState) {
                     2 -> ControllerSection(state)
                     3 -> AppsSection(state)
                     4 -> GeneralSection(state)
+                    5 -> StreamingSection(state)
                     else -> UpdateSection(state)
                 }
             }
@@ -649,5 +650,41 @@ private fun WallpapersSection(state: AppState) {
                 repeat(THEME_COLS - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+@Composable
+private fun StreamingSection(state: AppState) {
+    val theme = state.theme
+    LaunchedEffect(Unit) { state.computeAdvice() }
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingRow(
+            state, 0, "Mode streaming automatique",
+            "Avant chaque stream : mémoire libérée, musique coupée, notifications bloquées le temps du jeu",
+        ) { Switch(state.streamingMode, theme) }
+        SettingRow(state, 1, "Ouvrir Moonlight", "Pour appliquer les réglages conseillés ci-dessous")
+        Text(
+            "Réglages conseillés pour cet appareil" + (state.net?.let { " · " + it.short } ?: ""),
+            color = theme.textColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(theme.surfaceColor).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.advice.isEmpty()) {
+                Text("Analyse de l'appareil…", color = theme.mutedColor, fontSize = 13.sp)
+            }
+            state.advice.forEach { (label, value) ->
+                Row {
+                    Text(label, color = theme.mutedColor, fontSize = 13.sp, modifier = Modifier.width(170.dp))
+                    Text(value, color = theme.textColor, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        Text(
+            "Dans Moonlight, ouvre ses Paramètres (icône d'engrenage) : les réglages vidéo sont en haut de la liste.",
+            color = theme.mutedColor, fontSize = 12.sp,
+        )
     }
 }

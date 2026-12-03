@@ -26,12 +26,15 @@ interface Host {
     fun setMusic(on: Boolean)
     fun applyConsoleMode(on: Boolean, askPermission: Boolean)
     fun measurePing()
+    fun enterStreamingMode()
+    fun openMoonlight()
+    fun computeAdvice()
 }
 
 enum class Screen { START, HOME, DETAILS, SETTINGS }
 
 val TABS = listOf("Tout", "Cloud", "PC", "Android", "Applis")
-val SECTIONS = listOf("Thèmes", "Fonds d'écran", "Manette", "Applis affichées", "Général", "Mise à jour")
+val SECTIONS = listOf("Thèmes", "Fonds d'écran", "Manette", "Applis affichées", "Général", "Streaming", "Mise à jour")
 val QUICK_ITEMS = listOf("Couper le tactile", "Luminosité", "Volume", "Paramètres", "Fermer")
 val REMAPPABLE = Action.entries.filter { it.remappable }
 const val THEME_COLS = 3
@@ -89,6 +92,8 @@ class AppState(
     var launching by mutableStateOf<Tile?>(null) // appli en cours de lancement (animation)
     var net by mutableStateOf<NetStatus?>(null)
     var pingMs by mutableStateOf<Int?>(null)
+    var streamingMode by mutableStateOf(prefs.getBoolean("streaming_mode", true))
+    var advice by mutableStateOf<List<Pair<String, String>>>(emptyList())
     var pingLabel by mutableStateOf("")
     var pcAddress by mutableStateOf(prefs.getString("pc_address", "") ?: "")
 
@@ -159,6 +164,7 @@ class AppState(
         2 -> 1 + REMAPPABLE.size + 1
         3 -> allApps().size
         4 -> 7
+        5 -> 2
         else -> 2
     }
 
@@ -217,6 +223,7 @@ class AppState(
         launching = t
         val streaming = t.category == Category.PC || t.category == Category.CLOUD
         if (streaming) {
+            if (streamingMode) host.enterStreamingMode()
             pingMs = null
             pingLabel = "Mesure de la latence…"
             host.measurePing()
@@ -393,6 +400,12 @@ class AppState(
                     prefs.edit().putBoolean("console_mode", consoleMode).apply()
                     host.applyConsoleMode(consoleMode, askPermission = true)
                 }
+            }
+            5 -> if (i == 0) {
+                streamingMode = !streamingMode
+                prefs.edit().putBoolean("streaming_mode", streamingMode).apply()
+            } else {
+                host.openMoonlight()
             }
             else -> if (i == 0) host.installUpdate() else host.checkUpdate(false)
         }

@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
     private lateinit var audio: AudioManager
     private lateinit var music: AmbientMusic
     private var netJob: kotlinx.coroutines.Job? = null
+    private var dndBeforeStream: Int? = null // filtre "Ne pas déranger" à remettre au retour d'un stream
     private lateinit var sfx: Sfx
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
 
@@ -87,6 +88,14 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         reloadApps()
         if (state.musicOn) music.resume()
         state.launching = null
+        // Retour d'un stream : on remet le "Ne pas déranger" comme avant.
+        dndBeforeStream?.let { previous ->
+            runCatching {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                if (!state.consoleMode && nm.isNotificationPolicyAccessGranted) nm.setInterruptionFilter(previous)
+            }
+            dndBeforeStream = null
+        }
         netJob?.cancel()
         netJob = lifecycleScope.launch {
             while (true) {
@@ -136,6 +145,43 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         } else {
             runCatching { wifiLock?.release() }
             wifiLock = null
+        }
+    }
+
+    /** Juste avant un stream : on libère la mémoire et on coupe les notifications le temps du jeu. */
+    override fun enterStreamingMode() {
+        state.wallpaperThumbs.clear()
+        music.pause()
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (!state.consoleMode && nm.isNotificationPolicyAccessGranted && dndBeforeStream == null) {
+                dndBeforeStream = nm.currentInterruptionFilter
+                nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS)
+            }
+        }
+        System.gc()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) state.wallpaperThumbs.clear()
+    }
+
+    override fun openMoonlight() {
+        val pkg = listOf("com.limelight", "com.limelight.root", "com.artemis.android")
+            .firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
+        if (pkg == null) {
+            state.showToast("Moonlight n'est pas installé")
+            return
+        }
+        runCatching { startActivity(packageManager.getLaunchIntentForPackage(pkg)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    override fun computeAdvice() {
+        lifecycleScope.launch {
+            val net = withContext(Dispatchers.IO) { runCatching { Network.status(this@MainActivity) }.getOrNull() }
+            state.net = net
+            state.advice = withContext(Dispatchers.Default) { StreamAdvisor.compute(this@MainActivity, net) }
         }
     }
 
