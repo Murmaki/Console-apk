@@ -36,8 +36,11 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
     private lateinit var state: AppState
     private lateinit var inputManager: InputManager
     private lateinit var audio: AudioManager
+    private val music = AmbientMusic()
 
     private var selectDownAt = 0L
+    private var firstTapAt = 0L
+    private var taps = 0
     private var lastStickAction: Action? = null
     private var lastStickTime = 0L
 
@@ -74,11 +77,22 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         inputManager.registerInputDeviceListener(this, null)
         refreshController()
         reloadApps()
+        if (state.musicOn) music.resume()
     }
 
     override fun onPause() {
         super.onPause()
         inputManager.unregisterInputDeviceListener(this)
+        music.pause() // on coupe la musique quand un jeu ou une appli s'ouvre
+    }
+
+    override fun onDestroy() {
+        music.stop()
+        super.onDestroy()
+    }
+
+    override fun setMusic(on: Boolean) {
+        if (on) music.resume() else music.pause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -137,8 +151,10 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         state.controllerConnected = InputDevice.getDeviceIds().any { id ->
             val d = InputDevice.getDevice(id) ?: return@any false
             val s = d.sources
-            !d.isVirtual && ((s and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-                (s and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)
+            // Une vraie manette : source "gamepad" ET un bouton A. Certains téléphones exposent
+            // des boutons internes en "joystick" : on les ignore pour ne pas couper le tactile.
+            !d.isVirtual && (s and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD &&
+                d.hasKeys(KeyEvent.KEYCODE_BUTTON_A)[0]
         }
         if (!state.controllerConnected) state.touchUnlocked = false
     }
@@ -206,7 +222,21 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
 
     /** Tactile coupé quand une manette est branchée (si l'option est active). */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (state.touchBlocked) return true
+        if (state.touchBlocked) {
+            // Porte de secours : 5 tapotements en moins de 3 s réactivent le tactile.
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                val now = SystemClock.uptimeMillis()
+                if (now - firstTapAt > 3000) { firstTapAt = now; taps = 0 }
+                taps++
+                if (taps >= 5) {
+                    state.touchUnlocked = true
+                    state.showToast("Tactile réactivé")
+                } else if (taps == 1) {
+                    state.showToast("Tactile coupé (manette détectée) : tapote 5 fois pour le réactiver")
+                }
+            }
+            return true
+        }
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) state.usingController = false
         return super.dispatchTouchEvent(ev)
     }

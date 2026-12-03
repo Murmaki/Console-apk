@@ -11,6 +11,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -68,6 +70,10 @@ fun HomeScreen(state: AppState) {
             Modifier.fillMaxWidth().windowInsetsPadding(sideInsets).padding(horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
             TABS.forEachIndexed { i, label ->
                 val selected = i == state.tab
                 val bg by animateColorAsState(if (selected) theme.textColor else theme.textColor.copy(alpha = 0f), tween(200), label = "tab")
@@ -91,7 +97,8 @@ fun HomeScreen(state: AppState) {
             ) {
                 Text("⚙  Paramètres", color = theme.mutedColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
-            Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.width(12.dp))
             Box(
                 Modifier.size(9.dp).clip(CircleShape)
                     .background(if (state.controllerConnected) theme.accentColor else theme.mutedColor.copy(alpha = 0.4f)),

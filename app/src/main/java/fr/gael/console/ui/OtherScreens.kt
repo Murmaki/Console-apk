@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -469,10 +471,13 @@ private fun AppsSection(state: AppState) {
 @Composable
 private fun GeneralSection(state: AppState) {
     val theme = state.theme
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingRow(state, 0, "Choisir une image de fond", "Une photo de ton téléphone, prioritaire sur celle du thème")
         SettingRow(state, 1, "Retirer l'image de fond perso", if (state.customBackground == null) "Aucune image perso" else "Image perso active")
         SettingRow(state, 2, "Définir comme écran d'accueil", "Ouvre le réglage Android de l'appli d'accueil par défaut")
+        SettingRow(state, 3, "Musique d'ambiance", "Nappes douces façon menu de console, coupées pendant les jeux") {
+            Switch(state.musicOn, theme)
+        }
         Text("Adresse du catalogue de thèmes (fichier index.json sur GitHub)", color = theme.mutedColor, fontSize = 13.sp,
             modifier = Modifier.padding(top = 6.dp))
         OutlinedTextField(

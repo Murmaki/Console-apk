@@ -21,6 +21,7 @@ interface Host {
     fun navSound()
     fun checkUpdate(silent: Boolean)
     fun installUpdate()
+    fun setMusic(on: Boolean)
 }
 
 enum class Screen { START, HOME, DETAILS, SETTINGS }
@@ -70,6 +71,7 @@ class AppState(
     var noTouch by mutableStateOf(prefs.getBoolean("no_touch", true))
     var touchUnlocked by mutableStateOf(false) // déblocage temporaire (appui long sur Select)
     var brightness by mutableStateOf(prefs.getFloat("brightness", -1f))
+    var musicOn by mutableStateOf(prefs.getBoolean("music", true))
     var volume by mutableStateOf(0.5f)
     var toast by mutableStateOf<String?>(null)
 
@@ -131,7 +133,7 @@ class AppState(
         0 -> 1 + themeEntries().size
         1 -> 1 + REMAPPABLE.size + 1
         2 -> allApps().size
-        3 -> 3
+        3 -> 4
         else -> 2
     }
 
@@ -236,6 +238,12 @@ class AppState(
         }
     }
 
+    fun toggleMusic() {
+        musicOn = !musicOn
+        prefs.edit().putBoolean("music", musicOn).apply()
+        host.setMusic(musicOn)
+    }
+
     fun changeNoTouch(v: Boolean) {
         noTouch = v
         touchUnlocked = false
@@ -308,7 +316,8 @@ class AppState(
             3 -> when (i) {
                 0 -> host.pickBackground()
                 1 -> applyCustomBackground(null)
-                else -> host.openHomeSettings()
+                2 -> host.openHomeSettings()
+                else -> toggleMusic()
             }
             else -> if (i == 0) host.checkUpdate(false) else host.installUpdate()
         }
