@@ -269,7 +269,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
                 }.getOrNull()
             }
             if (path != null) {
-                state.setCustomBackground(path)
+                state.applyCustomBackground(path)
                 state.showToast("Fond d'écran appliqué")
             } else {
                 state.showToast("Impossible de lire cette image")

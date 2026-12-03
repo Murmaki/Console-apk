@@ -216,14 +216,14 @@ class AppState(
     fun activateQuick(i: Int) {
         quickFocus = i
         when (i) {
-            0 -> setNoTouch(!noTouch)
+            0 -> changeNoTouch(!noTouch)
             1, 2 -> adjustQuick(true)
             3 -> { quickOpen = false; openSettings() }
             else -> quickOpen = false
         }
     }
 
-    fun setNoTouch(v: Boolean) {
+    fun changeNoTouch(v: Boolean) {
         noTouch = v
         touchUnlocked = false
         prefs.edit().putBoolean("no_touch", v).apply()
@@ -284,7 +284,7 @@ class AppState(
         when (section) {
             0 -> if (i == 0) refreshCatalog() else themeEntries().getOrNull(i - 1)?.let { applyOrInstall(it) }
             1 -> when {
-                i == 0 -> setNoTouch(!noTouch)
+                i == 0 -> changeNoTouch(!noTouch)
                 i <= REMAPPABLE.size -> {
                     listeningFor = REMAPPABLE[i - 1]
                     showToast("Appuie sur un bouton de la manette…")
@@ -294,7 +294,7 @@ class AppState(
             2 -> allApps().getOrNull(i)?.let { toggleShown(it) }
             else -> when (i) {
                 0 -> host.pickBackground()
-                1 -> setCustomBackground(null)
+                1 -> applyCustomBackground(null)
                 else -> host.openHomeSettings()
             }
         }
@@ -302,7 +302,7 @@ class AppState(
 
     // ------------------------------------------------------------------ thèmes
 
-    fun setCustomBackground(path: String?) {
+    fun applyCustomBackground(path: String?) {
         themes.customBackground = path
         customBackground = path
     }
