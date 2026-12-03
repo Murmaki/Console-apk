@@ -166,7 +166,9 @@ class AppState(
     fun handle(action: Action) {
         if (listeningFor != null) return
         if (launching != null) return
-        host.sound(
+        // Validation dans les paramètres / le menu rapide : le son est joué par activateContent / activateQuick.
+        val silentConfirm = action == Action.CONFIRM && (quickOpen || (screen == Screen.SETTINGS && inContent))
+        if (!silentConfirm) host.sound(
             when (action) {
                 Action.BACK -> Sfx.Kind.BACK
                 Action.CONFIRM -> if (!quickOpen && focusedTile() != null && screen == Screen.HOME || (!quickOpen && screen == Screen.DETAILS && detailsFocus == 0)) Sfx.Kind.LAUNCH else Sfx.Kind.CONFIRM
@@ -263,6 +265,7 @@ class AppState(
     }
 
     fun activateQuick(i: Int) {
+        click()
         quickFocus = i
         when (i) {
             0 -> changeNoTouch(!noTouch)
@@ -333,7 +336,13 @@ class AppState(
         }
     }
 
+    /** Son d'interface pour les actions au tactile. */
+    fun click(kind: Sfx.Kind = Sfx.Kind.CONFIRM) {
+        if (launching == null) host.sound(kind)
+    }
+
     fun activateContent(i: Int) {
+        click()
         contentFocus = i
         inContent = true
         when (section) {

@@ -49,6 +49,7 @@ fun StartScreen(state: AppState) {
         Modifier
             .fillMaxSize()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                state.click()
                 state.screen = Screen.HOME
             },
         contentAlignment = Alignment.Center,

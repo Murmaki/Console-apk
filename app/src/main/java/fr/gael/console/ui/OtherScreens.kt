@@ -74,7 +74,7 @@ fun DetailsScreen(state: AppState) {
         Text(
             "‹  Accueil / " + tile.category.label,
             color = theme.mutedColor, fontSize = 14.sp,
-            modifier = Modifier.clickable { state.screen = fr.gael.console.Screen.HOME },
+            modifier = Modifier.clickable { state.click(fr.gael.console.Sfx.Kind.BACK); state.screen = fr.gael.console.Screen.HOME },
         )
         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TileView(tile, theme, 160.dp, focused = true)
@@ -128,7 +128,7 @@ fun QuickMenuOverlay(state: AppState) {
         AnimatedVisibility(visible = state.quickOpen, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.quickOpen = false },
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.click(fr.gael.console.Sfx.Kind.BACK); state.quickOpen = false },
             )
         }
         AnimatedVisibility(
@@ -166,11 +166,11 @@ fun QuickMenuOverlay(state: AppState) {
                         when (i) {
                             0 -> Switch(state.noTouch, theme)
                             1 -> LevelBar(if (state.brightness < 0f) 0.5f else state.brightness, theme,
-                                onMinus = { state.quickFocus = 1; state.adjustQuick(false) },
-                                onPlus = { state.quickFocus = 1; state.adjustQuick(true) })
+                                onMinus = { state.click(fr.gael.console.Sfx.Kind.MOVE); state.quickFocus = 1; state.adjustQuick(false) },
+                                onPlus = { state.click(fr.gael.console.Sfx.Kind.MOVE); state.quickFocus = 1; state.adjustQuick(true) })
                             2 -> LevelBar(state.volume, theme,
-                                onMinus = { state.quickFocus = 2; state.adjustQuick(false) },
-                                onPlus = { state.quickFocus = 2; state.adjustQuick(true) })
+                                onMinus = { state.click(fr.gael.console.Sfx.Kind.MOVE); state.quickFocus = 2; state.adjustQuick(false) },
+                                onPlus = { state.click(fr.gael.console.Sfx.Kind.MOVE); state.quickFocus = 2; state.adjustQuick(true) })
                             else -> Unit
                         }
                     }
@@ -247,13 +247,13 @@ fun SettingsScreen(state: AppState) {
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(bg)
-                        .clickable { state.section = i; state.inContent = false; state.contentFocus = 0 }
+                        .clickable { state.click(fr.gael.console.Sfx.Kind.MOVE); state.section = i; state.inContent = false; state.contentFocus = 0 }
                         .padding(horizontal = 12.dp, vertical = 11.dp),
                 )
             }
             Spacer(Modifier.weight(1f))
             Text("‹  Retour à l'accueil", color = theme.mutedColor, fontSize = 14.sp,
-                modifier = Modifier.clickable { state.screen = fr.gael.console.Screen.HOME }.padding(10.dp))
+                modifier = Modifier.clickable { state.click(fr.gael.console.Sfx.Kind.BACK); state.screen = fr.gael.console.Screen.HOME }.padding(10.dp))
         }
 
         Column(

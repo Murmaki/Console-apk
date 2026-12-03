@@ -82,7 +82,7 @@ fun HomeScreen(state: AppState) {
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .background(bg)
-                        .clickable { state.tab = i }
+                        .clickable { if (state.tab != i) state.click(fr.gael.console.Sfx.Kind.MOVE); state.tab = i }
                         .padding(horizontal = 16.dp, vertical = 9.dp),
                 ) {
                     Text(label, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -92,7 +92,7 @@ fun HomeScreen(state: AppState) {
             Box(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .clickable { state.openSettings() }
+                    .clickable { state.click(); state.openSettings() }
                     .padding(horizontal = 16.dp, vertical = 9.dp),
             ) {
                 Text("⚙  Paramètres", color = theme.mutedColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -205,9 +205,11 @@ private fun Carousel(state: AppState, list: List<Tile>, big: androidx.compose.ui
                     val threshold = step * 0.6f
                     if (drag.floatValue < -threshold) {
                         state.tabFocus[state.tab] = (state.focusIndex() + 1).coerceAtMost(list.size - 1)
+                        state.click(fr.gael.console.Sfx.Kind.MOVE)
                         drag.floatValue = 0f
                     } else if (drag.floatValue > threshold) {
                         state.tabFocus[state.tab] = (state.focusIndex() - 1).coerceAtLeast(0)
+                        state.click(fr.gael.console.Sfx.Kind.MOVE)
                         drag.floatValue = 0f
                     }
                 }
@@ -242,10 +244,11 @@ private fun Carousel(state: AppState, list: List<Tile>, big: androidx.compose.ui
                                     if (i == focus) {
                                         state.handle(Action.CONFIRM)
                                     } else {
+                                        state.click(fr.gael.console.Sfx.Kind.MOVE)
                                         state.tabFocus[state.tab] = i
                                     }
                                 },
-                                onLongPress = { state.openDetails(t) },
+                                onLongPress = { state.click(); state.openDetails(t) },
                             )
                         },
                 )
