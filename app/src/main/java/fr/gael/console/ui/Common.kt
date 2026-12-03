@@ -76,7 +76,7 @@ fun Modifier.focusRing(focused: Boolean, theme: ConsoleTheme, shape: Shape = Rou
 
 /** Fond : couleur du thème, image éventuelle, halos animés très doux (fond noir conservé pour l'OLED). */
 @Composable
-fun Backdrop(theme: ConsoleTheme, customBackground: String?, animate: Boolean = true, light: Boolean = false) {
+fun Backdrop(theme: ConsoleTheme, customBackground: String?, animate: Boolean = true, light: Boolean = false, dimCustom: Boolean = true) {
     val path = customBackground ?: theme.backgroundImage?.takeIf { !it.startsWith("http") }
     val bitmap by produceState<ImageBitmap?>(initialValue = null, path) {
         value = if (path == null) null else withContext(Dispatchers.IO) { loadScaled(path, 2400) }
@@ -86,7 +86,7 @@ fun Backdrop(theme: ConsoleTheme, customBackground: String?, animate: Boolean = 
         if (bmp != null) {
             Image(bmp, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             // Les photos perso sont assombries pour la lisibilité ; les fonds de thème le sont déjà.
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (customBackground != null) 0.45f else 0.15f)))
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (customBackground != null && dimCustom) 0.45f else 0.15f)))
         }
         if (theme.animatedBackground && animate) {
             when (theme.backgroundStyle) {

@@ -234,5 +234,31 @@
    "backgroundStyle": "embers",
    "backgroundImage": "https://raw.githubusercontent.com/Murmaki/Console-apk/main/themes-repo/fonds/cathedrale.jpg"
   }
+ ],
+ "backgrounds": [
+  {
+   "id": "feu-de-camp",
+   "name": "Feu de camp",
+   "url": "https://raw.githubusercontent.com/Murmaki/Console-apk/main/themes-repo/fonds/feu-de-camp.jpg",
+   "thumb": "https://raw.githubusercontent.com/Murmaki/Console-apk/main/themes-repo/fonds/mini/feu-de-camp.jpg"
+  },
+  {
+   "id": "royaume-dechu",
+   "name": "Royaume déchu",
+   "url": "https://raw.githubusercontent.com/Murmaki/Console-apk/main/themes-repo/fonds/royaume-dechu.jpg",
+   "thumb": "https://raw.githubusercontent.com/Murmaki/Console-apk/main/themes-repo/fonds/mini/royaume-dechu.jpg"
+  },
+  {
+   "id": "foret-maudite",
+   "name": "Forêt maudite",
+   "url": "https://raw.githubusercontent.com/Murmaki/Console-apk/main/themes-repo/fonds/foret-maudite.jpg",
+   "thumb": "https://raw.githubusercontent.com/Murmaki/Console-apk/main/themes-repo/fonds/mini/foret-maudite.jpg"
+  },
+  {
+   "id": "cathedrale",
+   "name": "Cathédrale",
+   "url": "https://raw.githubusercontent.com/Murmaki/Console-apk/main/themes-repo/fonds/cathedrale.jpg",
+   "thumb": "https://raw.githubusercontent.com/Murmaki/Console-apk/main/themes-repo/fonds/mini/cathedrale.jpg"
+  }
  ]
 }

@@ -103,6 +103,9 @@ object BuiltInThemes {
     )
 }
 
+/** Un fond d'écran du catalogue (image pleine taille + miniature). */
+data class Wallpaper(val id: String, val name: String, val url: String, val thumb: String)
+
 /** Thèmes installés, thème actif, fond perso et catalogue GitHub. */
 class ThemeStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("themes", Context.MODE_PRIVATE)
@@ -120,6 +123,11 @@ class ThemeStore(private val context: Context) {
         get() = prefs.getString("custom_bg", null)
         set(v) = prefs.edit().putString("custom_bg", v).apply()
 
+    /** true = photo perso (on l'assombrit), false = fond de la galerie (déjà sombre). */
+    var customDim: Boolean
+        get() = prefs.getBoolean("custom_dim", true)
+        set(v) = prefs.edit().putBoolean("custom_dim", v).apply()
+
     fun installed(): List<ConsoleTheme> {
         val arr = JSONArray(prefs.getString("installed", "[]"))
         return (0 until arr.length()).mapNotNull { runCatching { ConsoleTheme.fromJson(arr.getJSONObject(it)) }.getOrNull() }
@@ -131,6 +139,47 @@ class ThemeStore(private val context: Context) {
 
     /** Télécharge la liste des thèmes disponibles sur GitHub (fichier index.json). */
     suspend fun fetchCatalog(): List<ConsoleTheme> = withContext(Dispatchers.IO) {
+        val root = fetchCatalogJson()
+        val arr = root.getJSONArray("themes")
+        (0 until arr.length()).mapNotNull { runCatching { ConsoleTheme.fromJson(arr.getJSONObject(it)) }.getOrNull() }
+            .filter { t -> BuiltInThemes.all.none { it.id == t.id } }
+    }
+
+    /** Fonds d'écran listés dans le catalogue (clé "backgrounds"). */
+    suspend fun fetchWallpapers(): List<Wallpaper> = withContext(Dispatchers.IO) {
+        val arr = fetchCatalogJson().optJSONArray("backgrounds") ?: return@withContext emptyList()
+        (0 until arr.length()).mapNotNull { i ->
+            runCatching {
+                val o = arr.getJSONObject(i)
+                val url = o.getString("url")
+                Wallpaper(o.getString("id"), o.optString("name", o.getString("id")), url, o.optString("thumb", url))
+            }.getOrNull()
+        }
+    }
+
+    /** Miniature gardée en cache sur le téléphone. */
+    suspend fun thumbnail(w: Wallpaper): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            val dir = File(context.cacheDir, "miniatures").apply { mkdirs() }
+            val f = File(dir, w.id + ".jpg")
+            if (!f.exists() || f.length() == 0L) download(w.thumb, f)
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(f.absolutePath, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 480) sample *= 2
+            android.graphics.BitmapFactory.decodeFile(f.absolutePath, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        }.getOrNull()
+    }
+
+    /** Télécharge un fond dans l'appli et renvoie son chemin. */
+    suspend fun downloadWallpaper(w: Wallpaper): String = withContext(Dispatchers.IO) {
+        val dir = File(context.filesDir, "galerie").apply { mkdirs() }
+        val f = File(dir, w.id + ".jpg")
+        if (!f.exists() || f.length() == 0L) download(w.url, f)
+        f.absolutePath
+    }
+
+    private fun fetchCatalogJson(): JSONObject {
         val candidates = candidateUrls(catalogUrl)
         if (candidates.isEmpty()) error("adresse vide")
         var text: String? = null
@@ -143,10 +192,7 @@ class ThemeStore(private val context: Context) {
                 lastError = e
             }
         }
-        val root = JSONObject(text ?: throw (lastError ?: IllegalStateException("introuvable")))
-        val arr = root.getJSONArray("themes")
-        (0 until arr.length()).mapNotNull { runCatching { ConsoleTheme.fromJson(arr.getJSONObject(it)) }.getOrNull() }
-            .filter { t -> BuiltInThemes.all.none { it.id == t.id } }
+        return JSONObject(text ?: throw (lastError ?: IllegalStateException("introuvable")))
     }
 
     /** Installe un thème : télécharge son image de fond éventuelle puis l'enregistre. */

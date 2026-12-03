@@ -268,9 +268,10 @@ fun SettingsScreen(state: AppState) {
             Box(Modifier.weight(1f)) {
                 when (state.section) {
                     0 -> ThemesSection(state)
-                    1 -> ControllerSection(state)
-                    2 -> AppsSection(state)
-                    3 -> GeneralSection(state)
+                    1 -> WallpapersSection(state)
+                    2 -> ControllerSection(state)
+                    3 -> AppsSection(state)
+                    4 -> GeneralSection(state)
                     else -> UpdateSection(state)
                 }
             }
@@ -550,6 +551,82 @@ private fun UpdateSection(state: AppState) {
         ) {
             if (state.updateProgress >= 0f) {
                 LevelBar(state.updateProgress, theme, onMinus = {}, onPlus = {})
+            }
+        }
+    }
+}
+
+@Composable
+private fun WallpapersSection(state: AppState) {
+    val theme = state.theme
+    val rows = state.wallpapers.chunked(THEME_COLS)
+    val listState = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        if (state.wallpapers.isEmpty()) state.refreshWallpapers()
+    }
+    LaunchedEffect(state.contentFocus, state.inContent) {
+        if (state.inContent) {
+            val row = if (state.contentFocus == 0) 0 else 1 + (state.contentFocus - 1) / THEME_COLS
+            listState.animateScrollToItem(row)
+        }
+    }
+    LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(theme.surfaceColor)
+                        .focusRing(cf(state, 0), theme, RoundedCornerShape(50))
+                        .clickable { state.activateContent(0) }
+                        .padding(horizontal = 18.dp, vertical = 11.dp),
+                ) {
+                    Text("Actualiser", color = theme.textColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    state.wallpaperStatus.ifEmpty { "Touche un fond pour l'appliquer" },
+                    color = theme.mutedColor, fontSize = 13.sp,
+                )
+            }
+        }
+        itemsIndexed(rows) { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEachIndexed { c, w ->
+                    val index = 1 + r * THEME_COLS + c
+                    val active = state.customBackground?.endsWith("/" + w.id + ".jpg") == true
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(theme.surfaceColor)
+                            .focusRing(cf(state, index) || active, theme, RoundedCornerShape(16.dp))
+                            .clickable { state.activateContent(index) }
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(10.dp)).background(theme.bg),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val thumb = state.wallpaperThumbs[w.id]
+                            if (thumb != null) {
+                                Image(thumb, contentDescription = w.name, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                            } else {
+                                Text("…", color = theme.mutedColor, fontSize = 18.sp)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(w.name, color = theme.textColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(
+                                when { state.wallpaperBusy == w.id -> "…"; active -> "✓"; else -> "Appliquer" },
+                                color = if (active) theme.accentColor else theme.mutedColor, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+                repeat(THEME_COLS - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

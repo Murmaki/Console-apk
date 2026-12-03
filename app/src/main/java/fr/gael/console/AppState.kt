@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -29,7 +30,7 @@ interface Host {
 enum class Screen { START, HOME, DETAILS, SETTINGS }
 
 val TABS = listOf("Tout", "Cloud", "PC", "Android", "Applis")
-val SECTIONS = listOf("Thèmes", "Manette", "Applis affichées", "Général", "Mise à jour")
+val SECTIONS = listOf("Thèmes", "Fonds d'écran", "Manette", "Applis affichées", "Général", "Mise à jour")
 val QUICK_ITEMS = listOf("Couper le tactile", "Luminosité", "Volume", "Paramètres", "Fermer")
 val REMAPPABLE = Action.entries.filter { it.remappable }
 const val THEME_COLS = 3
@@ -47,6 +48,11 @@ class AppState(
     var tiles by mutableStateOf<List<Tile>>(emptyList())
     var theme by mutableStateOf(themes.active())
     var customBackground by mutableStateOf(themes.customBackground)
+    var customDim by mutableStateOf(themes.customDim)
+    var wallpapers by mutableStateOf<List<Wallpaper>>(emptyList())
+    val wallpaperThumbs = androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.graphics.ImageBitmap>()
+    var wallpaperStatus by mutableStateOf("")
+    var wallpaperBusy by mutableStateOf<String?>(null)
     var installedThemes by mutableStateOf(themes.all())
     var remoteThemes by mutableStateOf<List<ConsoleTheme>>(emptyList())
     var catalogStatus by mutableStateOf("")
@@ -138,9 +144,10 @@ class AppState(
 
     private fun contentCount(): Int = when (section) {
         0 -> 1 + themeEntries().size
-        1 -> 1 + REMAPPABLE.size + 1
-        2 -> allApps().size
-        3 -> 7
+        1 -> 1 + wallpapers.size
+        2 -> 1 + REMAPPABLE.size + 1
+        3 -> allApps().size
+        4 -> 7
         else -> 2
     }
 
@@ -298,7 +305,7 @@ class AppState(
         }
         val n = contentCount()
         val i = contentFocus
-        if (section == 0) {
+        if (section == 0 || section == 1) {
             // index 0 = bouton "Actualiser", puis une grille de THEME_COLS colonnes
             val j = i - 1
             when (a) {
@@ -330,7 +337,8 @@ class AppState(
         inContent = true
         when (section) {
             0 -> if (i == 0) refreshCatalog() else themeEntries().getOrNull(i - 1)?.let { applyOrInstall(it) }
-            1 -> when {
+            1 -> if (i == 0) refreshWallpapers() else wallpapers.getOrNull(i - 1)?.let { applyWallpaper(it) }
+            2 -> when {
                 i == 0 -> changeNoTouch(!noTouch)
                 i <= REMAPPABLE.size -> {
                     listeningFor = REMAPPABLE[i - 1]
@@ -338,8 +346,8 @@ class AppState(
                 }
                 else -> { buttons.reset(); buttonsVersion++; showToast("Boutons par défaut rétablis") }
             }
-            2 -> allApps().getOrNull(i)?.let { toggleShown(it) }
-            3 -> when (i) {
+            3 -> allApps().getOrNull(i)?.let { toggleShown(it) }
+            4 -> when (i) {
                 0 -> host.pickBackground()
                 1 -> applyCustomBackground(null)
                 2 -> host.openHomeSettings()
@@ -365,9 +373,47 @@ class AppState(
 
     // ------------------------------------------------------------------ thèmes
 
-    fun applyCustomBackground(path: String?) {
+    fun applyCustomBackground(path: String?, dim: Boolean = true) {
         themes.customBackground = path
+        themes.customDim = dim
         customBackground = path
+        customDim = dim
+    }
+
+    // ------------------------------------------------------------------ fonds d'écran
+
+    fun refreshWallpapers() {
+        wallpaperStatus = "Chargement des fonds…"
+        scope.launch {
+            runCatching { themes.fetchWallpapers() }
+                .onSuccess { list ->
+                    wallpapers = list
+                    wallpaperStatus = if (list.isEmpty()) "Aucun fond dans le catalogue" else list.size.toString() + " fond(s) disponible(s)"
+                    list.forEach { w ->
+                        if (!wallpaperThumbs.containsKey(w.id)) {
+                            launch {
+                                themes.thumbnail(w)?.let { wallpaperThumbs[w.id] = it.asImageBitmap() }
+                            }
+                        }
+                    }
+                }
+                .onFailure { wallpaperStatus = "Catalogue injoignable : vérifie le lien dans Thèmes" }
+        }
+    }
+
+    fun applyWallpaper(w: Wallpaper) {
+        if (wallpaperBusy != null) return
+        wallpaperBusy = w.id
+        showToast("Téléchargement de « " + w.name + " »…")
+        scope.launch {
+            runCatching { themes.downloadWallpaper(w) }
+                .onSuccess {
+                    applyCustomBackground(it, dim = false)
+                    showToast("Fond « " + w.name + " » appliqué")
+                }
+                .onFailure { showToast("Échec du téléchargement du fond") }
+            wallpaperBusy = null
+        }
     }
 
     fun updateCatalogUrl(url: String) {
