@@ -541,18 +541,20 @@ private fun UpdateSection(state: AppState) {
             "Version installée : build " + state.currentBuild,
             color = theme.mutedColor, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp),
         )
-        SettingRow(state, 0, "Rechercher une mise à jour", state.updateStatus)
-        val release = state.latestRelease
         SettingRow(
-            state, 1,
-            if (state.updateAvailable && release != null) "Installer le build " + release.build else "Installer la mise à jour",
-            if (state.updateAvailable) "Télécharge depuis GitHub et installe par-dessus, tes réglages sont gardés"
-            else "Aucune nouvelle version pour l'instant",
+            state, 0,
+            if (state.updateAvailable) "Mettre à jour vers le build " + (state.latestRelease?.build ?: 0) else "Mettre à jour",
+            state.updateStatus,
         ) {
             if (state.updateProgress >= 0f) {
                 LevelBar(state.updateProgress, theme, onMinus = {}, onPlus = {})
             }
         }
+        SettingRow(state, 1, "Vérifier seulement", "Regarde s'il y a une nouvelle version sans l'installer")
+        Text(
+            "La première mise à jour faite depuis l'appli demande une confirmation à Android. Les suivantes se font toutes seules et l'appli redémarre.",
+            color = theme.mutedColor, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }
 

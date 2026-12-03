@@ -367,7 +367,7 @@ class AppState(
                     host.applyConsoleMode(consoleMode, askPermission = true)
                 }
             }
-            else -> if (i == 0) host.checkUpdate(false) else host.installUpdate()
+            else -> if (i == 0) host.installUpdate() else host.checkUpdate(false)
         }
     }
 

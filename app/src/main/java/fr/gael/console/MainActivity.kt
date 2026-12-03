@@ -380,12 +380,29 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         }
     }
 
+    /** Un seul bouton : vérifie, télécharge et installe (sans confirmation quand Android le permet). */
     override fun installUpdate() {
-        val release = state.latestRelease
-        if (release == null || release.build <= state.currentBuild) {
-            checkUpdate(silent = false)
+        if (state.updateProgress >= 0f) return
+        val known = state.latestRelease
+        if (known != null && known.build > state.currentBuild) {
+            startInstall(known)
             return
         }
+        state.updateStatus = "Recherche en cours…"
+        lifecycleScope.launch {
+            val release = runCatching { Updater.latest() }.getOrNull()
+            when {
+                release == null -> state.updateStatus = "Impossible de joindre GitHub, réessaie plus tard"
+                release.build <= state.currentBuild -> state.updateStatus = "Tu as déjà la dernière version"
+                else -> {
+                    state.latestRelease = release
+                    startInstall(release)
+                }
+            }
+        }
+    }
+
+    private fun startInstall(release: Updater.Release) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
             state.updateStatus = "Autorise Console à installer des applis, puis réessaie"
             runCatching {
@@ -395,11 +412,11 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         }
         if (state.updateProgress >= 0f) return
         state.updateProgress = 0f
-        state.updateStatus = "Téléchargement…"
+        state.updateStatus = "Téléchargement du build " + release.build + "…"
         lifecycleScope.launch {
             runCatching {
                 val file = Updater.download(this@MainActivity, release.apkUrl) { state.updateProgress = it }
-                state.updateStatus = "Installation…"
+                state.updateStatus = "Installation… l'appli va redémarrer toute seule"
                 withContext(Dispatchers.IO) { Updater.install(this@MainActivity, file) }
             }.onFailure {
                 state.updateStatus = "Échec de la mise à jour : " + (it.message ?: "erreur")

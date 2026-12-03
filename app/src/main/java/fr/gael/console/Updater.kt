@@ -88,6 +88,10 @@ object Updater {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(context.packageName)
+        // Android 12+ : pas de confirmation si l'appli s'est déjà mise à jour elle-même une fois.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        }
         val id = installer.createSession(params)
         installer.openSession(id).use { session ->
             session.openWrite("console.apk", 0, apk.length()).use { out ->
@@ -119,5 +123,15 @@ class InstallReceiver : BroadcastReceiver() {
                 Toast.makeText(context, "Mise à jour impossible : $msg", Toast.LENGTH_LONG).show()
             }
         }
+    }
+}
+
+/** Après une mise à jour, Android prévient l'appli : on la relance aussitôt. */
+class UpdatedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        runCatching { context.startActivity(launch) }
     }
 }
