@@ -268,7 +268,8 @@ fun SettingsScreen(state: AppState) {
                     0 -> ThemesSection(state)
                     1 -> ControllerSection(state)
                     2 -> AppsSection(state)
-                    else -> GeneralSection(state)
+                    3 -> GeneralSection(state)
+                    else -> UpdateSection(state)
                 }
             }
         }
@@ -487,5 +488,28 @@ private fun GeneralSection(state: AppState) {
                 cursorColor = theme.accentColor,
             ),
         )
+    }
+}
+
+@Composable
+private fun UpdateSection(state: AppState) {
+    val theme = state.theme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Version installée : build " + state.currentBuild,
+            color = theme.mutedColor, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp),
+        )
+        SettingRow(state, 0, "Rechercher une mise à jour", state.updateStatus)
+        val release = state.latestRelease
+        SettingRow(
+            state, 1,
+            if (state.updateAvailable && release != null) "Installer le build " + release.build else "Installer la mise à jour",
+            if (state.updateAvailable) "Télécharge depuis GitHub et installe par-dessus, tes réglages sont gardés"
+            else "Aucune nouvelle version pour l'instant",
+        ) {
+            if (state.updateProgress >= 0f) {
+                LevelBar(state.updateProgress, theme, onMinus = {}, onPlus = {})
+            }
+        }
     }
 }

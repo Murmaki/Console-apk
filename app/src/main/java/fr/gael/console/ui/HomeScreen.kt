@@ -98,7 +98,7 @@ fun HomeScreen(state: AppState) {
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                if (state.controllerConnected) "Manette" else "Pas de manette",
+                if (state.usingController) "Manette" else if (state.controllerConnected) "Tactile · manette connectée" else "Tactile",
                 color = theme.mutedColor, fontSize = 13.sp,
             )
             Spacer(Modifier.width(16.dp))
@@ -136,7 +136,11 @@ fun HomeScreen(state: AppState) {
         }
 
         Spacer(Modifier.height(8.dp))
-        Footer(state) {
+        if (!state.usingController) {
+            Footer(state) {
+                Text("Touche : lancer  ·  Appui long : détails  ·  Glisse : parcourir", color = theme.mutedColor, fontSize = 13.sp)
+            }
+        } else Footer(state) {
             @Suppress("UNUSED_VARIABLE")
             val v = state.buttonsVersion // relit les boutons après une modification
             ButtonHint(ButtonMap.keyName(state.buttons.keyFor(Action.CONFIRM)), "Lancer", theme)

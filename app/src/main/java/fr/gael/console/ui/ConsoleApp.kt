@@ -40,6 +40,7 @@ fun ConsoleApp(state: AppState) {
             label = "screen",
         ) { screen ->
             when (screen) {
+                Screen.START -> StartScreen(state)
                 Screen.HOME -> HomeScreen(state)
                 Screen.DETAILS -> DetailsScreen(state)
                 Screen.SETTINGS -> SettingsScreen(state)

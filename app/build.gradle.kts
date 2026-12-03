@@ -12,8 +12,21 @@ android {
         applicationId = "fr.gael.console"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        // Numéro de build fourni par GitHub Actions (sert aux mises à jour intégrées).
+        val build = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 1
+        versionCode = build
+        versionName = "build $build"
+    }
+
+    // Clé de debug fixe (mot de passe "android", comme la clé de debug standard) :
+    // chaque build est signé pareil, donc l'appli peut se mettre à jour par-dessus.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {

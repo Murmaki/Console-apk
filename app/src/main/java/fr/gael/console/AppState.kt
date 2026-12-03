@@ -19,12 +19,14 @@ interface Host {
     fun pickBackground()
     fun openHomeSettings()
     fun navSound()
+    fun checkUpdate(silent: Boolean)
+    fun installUpdate()
 }
 
-enum class Screen { HOME, DETAILS, SETTINGS }
+enum class Screen { START, HOME, DETAILS, SETTINGS }
 
 val TABS = listOf("Tout", "Cloud", "PC", "Android", "Applis")
-val SECTIONS = listOf("Thèmes", "Manette", "Applis affichées", "Général")
+val SECTIONS = listOf("Thèmes", "Manette", "Applis affichées", "Général", "Mise à jour")
 val QUICK_ITEMS = listOf("Couper le tactile", "Luminosité", "Volume", "Paramètres", "Fermer")
 val REMAPPABLE = Action.entries.filter { it.remappable }
 const val THEME_COLS = 3
@@ -49,7 +51,7 @@ class AppState(
     private var toggled by mutableStateOf(prefs.getStringSet("toggled", emptySet())!!.toSet())
 
     // --- Navigation
-    var screen by mutableStateOf(Screen.HOME)
+    var screen by mutableStateOf(Screen.START)
     var tab by mutableStateOf(0)
     val tabFocus = mutableStateListOf(0, 0, 0, 0, 0)
     var detailsTile by mutableStateOf<Tile?>(null)
@@ -64,11 +66,20 @@ class AppState(
     var listeningFor by mutableStateOf<Action?>(null)
     var buttonsVersion by mutableStateOf(0) // force l'affichage après un changement de bouton
     var controllerConnected by mutableStateOf(false)
+    var usingController by mutableStateOf(false) // dernière saisie : manette (true) ou tactile (false)
     var noTouch by mutableStateOf(prefs.getBoolean("no_touch", true))
     var touchUnlocked by mutableStateOf(false) // déblocage temporaire (appui long sur Select)
     var brightness by mutableStateOf(prefs.getFloat("brightness", -1f))
     var volume by mutableStateOf(0.5f)
     var toast by mutableStateOf<String?>(null)
+
+    // --- Mises à jour
+    var currentBuild by mutableStateOf(0)
+    var latestRelease by mutableStateOf<Updater.Release?>(null)
+    var updateStatus by mutableStateOf("Appuie sur « Rechercher » pour vérifier")
+    var updateProgress by mutableStateOf(-1f)
+
+    val updateAvailable: Boolean get() = (latestRelease?.build ?: 0) > currentBuild
 
     val touchBlocked: Boolean get() = noTouch && controllerConnected && !touchUnlocked
 
@@ -120,7 +131,8 @@ class AppState(
         0 -> 1 + themeEntries().size
         1 -> 1 + REMAPPABLE.size + 1
         2 -> allApps().size
-        else -> 3
+        3 -> 3
+        else -> 2
     }
 
     // ------------------------------------------------------------------ entrées
@@ -141,6 +153,7 @@ class AppState(
             handleQuick(action); return
         }
         when (screen) {
+            Screen.START -> screen = Screen.HOME
             Screen.HOME -> handleHome(action)
             Screen.DETAILS -> handleDetails(action)
             Screen.SETTINGS -> handleSettings(action)
@@ -292,11 +305,12 @@ class AppState(
                 else -> { buttons.reset(); buttonsVersion++; showToast("Boutons par défaut rétablis") }
             }
             2 -> allApps().getOrNull(i)?.let { toggleShown(it) }
-            else -> when (i) {
+            3 -> when (i) {
                 0 -> host.pickBackground()
                 1 -> applyCustomBackground(null)
                 else -> host.openHomeSettings()
             }
+            else -> if (i == 0) host.checkUpdate(false) else host.installUpdate()
         }
     }
 

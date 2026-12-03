@@ -62,6 +62,9 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
             }
         })
 
+        state.currentBuild = Updater.currentBuild(this)
+        checkUpdate(silent = true)
+
         setContent { ConsoleApp(state) }
     }
 
@@ -150,6 +153,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN ||
             code == KeyEvent.KEYCODE_HOME || code == KeyEvent.KEYCODE_POWER
         ) return super.dispatchKeyEvent(event)
+        state.usingController = true
 
         // Appui long (1,5 s) sur Select : débloque le tactile temporairement.
         if (code == KeyEvent.KEYCODE_BUTTON_SELECT && state.listeningFor == null) {
@@ -178,6 +182,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         val joystick = (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
         if (!joystick || event.action != MotionEvent.ACTION_MOVE) return super.dispatchGenericMotionEvent(event)
+        state.usingController = true
 
         val x = pick(event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_HAT_X))
         val y = pick(event.getAxisValue(MotionEvent.AXIS_Y), event.getAxisValue(MotionEvent.AXIS_HAT_Y))
@@ -202,6 +207,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
     /** Tactile coupé quand une manette est branchée (si l'option est active). */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (state.touchBlocked) return true
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) state.usingController = false
         return super.dispatchTouchEvent(ev)
     }
 
@@ -280,6 +286,54 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
     override fun openHomeSettings() {
         runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
             .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+    }
+
+    // ---------------------------------------------------------------- mises à jour
+
+    override fun checkUpdate(silent: Boolean) {
+        if (!silent) state.updateStatus = "Recherche en cours…"
+        lifecycleScope.launch {
+            val release = runCatching { Updater.latest() }.getOrNull()
+            if (release == null) {
+                if (!silent) state.updateStatus = "Impossible de joindre GitHub, réessaie plus tard"
+                return@launch
+            }
+            state.latestRelease = release
+            if (release.build > state.currentBuild) {
+                state.updateStatus = "Nouvelle version disponible : build " + release.build
+                if (silent) state.showToast("Mise à jour disponible : Paramètres > Mise à jour")
+            } else {
+                state.updateStatus = "Tu as déjà la dernière version"
+            }
+        }
+    }
+
+    override fun installUpdate() {
+        val release = state.latestRelease
+        if (release == null || release.build <= state.currentBuild) {
+            checkUpdate(silent = false)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            state.updateStatus = "Autorise Console à installer des applis, puis réessaie"
+            runCatching {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + packageName)))
+            }
+            return
+        }
+        if (state.updateProgress >= 0f) return
+        state.updateProgress = 0f
+        state.updateStatus = "Téléchargement…"
+        lifecycleScope.launch {
+            runCatching {
+                val file = Updater.download(this@MainActivity, release.apkUrl) { state.updateProgress = it }
+                state.updateStatus = "Installation…"
+                withContext(Dispatchers.IO) { Updater.install(this@MainActivity, file) }
+            }.onFailure {
+                state.updateStatus = "Échec de la mise à jour : " + (it.message ?: "erreur")
+            }
+            state.updateProgress = -1f
+        }
     }
 
     override fun navSound() {
