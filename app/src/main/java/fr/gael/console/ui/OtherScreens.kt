@@ -478,6 +478,12 @@ private fun GeneralSection(state: AppState) {
         SettingRow(state, 3, "Musique d'ambiance", "Nappes douces façon menu de console, coupées pendant les jeux") {
             Switch(state.musicOn, theme)
         }
+        SettingRow(
+            state, 4, "Animations du fond",
+            if (state.lowPowerDevice) "Appareil modeste détecté : version allégée" else "Halos et particules animés derrière l'interface",
+        ) {
+            Switch(state.bgAnimations, theme)
+        }
         Text("Adresse du catalogue de thèmes (fichier index.json sur GitHub)", color = theme.mutedColor, fontSize = 13.sp,
             modifier = Modifier.padding(top = 6.dp))
         OutlinedTextField(

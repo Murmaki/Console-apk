@@ -29,7 +29,7 @@ import fr.gael.console.Screen
 fun ConsoleApp(state: AppState) {
     val theme = state.theme
     Box(Modifier.fillMaxSize()) {
-        Backdrop(theme, state.customBackground)
+        Backdrop(theme, state.customBackground, animate = state.bgAnimations, light = state.lowPowerDevice)
 
         AnimatedContent(
             targetState = state.screen,

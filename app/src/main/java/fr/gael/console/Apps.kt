@@ -7,6 +7,11 @@ import android.content.pm.ApplicationInfo
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 
 enum class Category(val label: String) {
     CLOUD("Cloud"),
@@ -21,6 +26,7 @@ data class Tile(
     val label: String,
     val category: Category,
     val icon: ImageBitmap,
+    val iconBitmap: Bitmap? = null,
 ) {
     val subtitle: String
         get() = when (category) {
@@ -75,18 +81,55 @@ object AppRepository {
                         isGame(ai) -> Category.ANDROID
                         else -> Category.APP
                     }
+                    val bmp = ri.loadIcon(pm).toBitmap(sizePx, sizePx)
                     Tile(
                         packageName = pkg,
                         activity = ri.activityInfo.name,
                         label = ri.loadLabel(pm).toString(),
                         category = cat,
-                        icon = ri.loadIcon(pm).toBitmap(sizePx, sizePx).asImageBitmap(),
+                        icon = bmp.asImageBitmap(),
+                        iconBitmap = bmp,
                     )
                 }.getOrNull()
             }
             .distinctBy { it.packageName + "/" + it.activity }
             .sortedWith(compareBy({ it.category.ordinal }, { it.label.lowercase() }))
     }
+
+    /** Liste et icônes gardées sur le téléphone : l'accueil s'affiche tout de suite au lancement. */
+    fun loadCached(context: Context): List<Tile> = runCatching {
+        val prefs = context.getSharedPreferences("apps_cache", Context.MODE_PRIVATE)
+        val arr = JSONArray(prefs.getString("list", "[]"))
+        val dir = File(context.filesDir, "icons")
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.getJSONObject(i)
+            val pkg = o.getString("p")
+            val act = o.getString("a")
+            val bmp = BitmapFactory.decodeFile(File(dir, iconName(pkg, act)).absolutePath) ?: return@mapNotNull null
+            Tile(pkg, act, o.getString("l"), Category.valueOf(o.getString("c")), bmp.asImageBitmap())
+        }
+    }.getOrDefault(emptyList())
+
+    fun saveCache(context: Context, tiles: List<Tile>) {
+        runCatching {
+            val dir = File(context.filesDir, "icons").apply { mkdirs() }
+            val keep = HashSet<String>()
+            val arr = JSONArray()
+            tiles.forEach { t ->
+                val name = iconName(t.packageName, t.activity)
+                keep += name
+                val f = File(dir, name)
+                if (!f.exists()) {
+                    f.outputStream().use { t.iconBitmap?.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+                arr.put(JSONObject().put("p", t.packageName).put("a", t.activity).put("l", t.label).put("c", t.category.name))
+            }
+            dir.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() }
+            context.getSharedPreferences("apps_cache", Context.MODE_PRIVATE).edit().putString("list", arr.toString()).apply()
+        }
+    }
+
+    private fun iconName(pkg: String, act: String) = (pkg + "_" + act.hashCode().toUInt()) + ".png"
 
     @Suppress("DEPRECATION")
     private fun isGame(ai: ApplicationInfo): Boolean =

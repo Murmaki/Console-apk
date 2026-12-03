@@ -73,7 +73,7 @@ fun Modifier.focusRing(focused: Boolean, theme: ConsoleTheme, shape: Shape = Rou
 
 /** Fond : couleur du thème, image éventuelle, halos animés très doux (fond noir conservé pour l'OLED). */
 @Composable
-fun Backdrop(theme: ConsoleTheme, customBackground: String?) {
+fun Backdrop(theme: ConsoleTheme, customBackground: String?, animate: Boolean = true, light: Boolean = false) {
     val path = customBackground ?: theme.backgroundImage?.takeIf { !it.startsWith("http") }
     val bitmap by produceState<ImageBitmap?>(initialValue = null, path) {
         value = if (path == null) null else withContext(Dispatchers.IO) { loadScaled(path, 2400) }
@@ -84,7 +84,7 @@ fun Backdrop(theme: ConsoleTheme, customBackground: String?) {
             Image(bmp, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
         }
-        if (theme.animatedBackground) AnimatedGlow(theme.accentColor)
+        if (theme.animatedBackground && animate) AnimatedGlow(theme.accentColor, light)
     }
 }
 
@@ -97,18 +97,18 @@ private fun loadScaled(path: String, maxSide: Int): ImageBitmap? = runCatching {
 }.getOrNull()
 
 @Composable
-private fun AnimatedGlow(accent: Color) {
+private fun AnimatedGlow(accent: Color, light: Boolean) {
     val transition = rememberInfiniteTransition(label = "glow")
     val p by transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(30_000, easing = LinearEasing), RepeatMode.Restart),
         label = "p",
     )
-    val dots = remember { List(22) { i -> Triple((i * 0.137f) % 1f, (i * 0.291f) % 1f, 0.5f + (i % 5) * 0.25f) } }
+    val dots = remember(light) { List(if (light) 8 else 22) { i -> Triple((i * 0.137f) % 1f, (i * 0.291f) % 1f, 0.5f + (i % 5) * 0.25f) } }
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        for (i in 0 until 3) {
+        for (i in 0 until (if (light) 2 else 3)) {
             val a = (p + i / 3f) * 2f * PI.toFloat()
             val center = Offset(w * (0.5f + 0.38f * cos(a)), h * (0.5f + 0.32f * sin(a * 2f)))
             val r = h * (0.6f + 0.12f * i)

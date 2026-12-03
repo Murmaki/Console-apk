@@ -72,6 +72,8 @@ class AppState(
     var touchUnlocked by mutableStateOf(false) // déblocage temporaire (appui long sur Select)
     var brightness by mutableStateOf(prefs.getFloat("brightness", -1f))
     var musicOn by mutableStateOf(prefs.getBoolean("music", true))
+    var lowPowerDevice by mutableStateOf(false)
+    var bgAnimations by mutableStateOf(prefs.getBoolean("bg_anim", true))
     var volume by mutableStateOf(0.5f)
     var toast by mutableStateOf<String?>(null)
 
@@ -133,7 +135,7 @@ class AppState(
         0 -> 1 + themeEntries().size
         1 -> 1 + REMAPPABLE.size + 1
         2 -> allApps().size
-        3 -> 4
+        3 -> 5
         else -> 2
     }
 
@@ -317,7 +319,11 @@ class AppState(
                 0 -> host.pickBackground()
                 1 -> applyCustomBackground(null)
                 2 -> host.openHomeSettings()
-                else -> toggleMusic()
+                3 -> toggleMusic()
+                else -> {
+                    bgAnimations = !bgAnimations
+                    prefs.edit().putBoolean("bg_anim", bgAnimations).apply()
+                }
             }
             else -> if (i == 0) host.checkUpdate(false) else host.installUpdate()
         }

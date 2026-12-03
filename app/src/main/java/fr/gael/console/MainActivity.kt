@@ -57,6 +57,8 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         setupHighRefreshRate()
 
         state = AppState(this, this, lifecycleScope)
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        state.lowPowerDevice = am.isLowRamDevice || Runtime.getRuntime().availableProcessors() <= 4
         if (state.brightness > 0f) setBrightness(state.brightness)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -245,8 +247,13 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
 
     private fun reloadApps() {
         lifecycleScope.launch {
+            if (state.tiles.isEmpty()) {
+                val cached = withContext(Dispatchers.IO) { AppRepository.loadCached(this@MainActivity) }
+                if (cached.isNotEmpty() && state.tiles.isEmpty()) state.tiles = cached
+            }
             val list = withContext(Dispatchers.Default) { AppRepository.load(this@MainActivity) }
             state.tiles = list
+            withContext(Dispatchers.IO) { AppRepository.saveCache(this@MainActivity, list) }
         }
     }
 

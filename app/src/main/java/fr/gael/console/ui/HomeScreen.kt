@@ -114,7 +114,7 @@ fun HomeScreen(state: AppState) {
 
         // Carrousel
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val big = min(maxHeight * 0.6f, 140.dp)
+            val big = min(min(maxHeight * 0.6f, maxWidth * 0.17f), 140.dp)
             key(state.tab) {
                 Carousel(state, state.currentList(), big)
             }
