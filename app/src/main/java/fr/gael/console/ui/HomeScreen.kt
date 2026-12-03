@@ -82,6 +82,15 @@ fun HomeScreen(state: AppState) {
                     Text(label, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+            // Onglet Paramètres, juste après le dernier onglet
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable { state.openSettings() }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            ) {
+                Text("⚙  Paramètres", color = theme.mutedColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(9.dp).clip(CircleShape)

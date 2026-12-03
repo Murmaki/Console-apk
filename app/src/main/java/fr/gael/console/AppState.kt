@@ -153,7 +153,7 @@ class AppState(
             Action.LEFT -> if (n > 0) tabFocus[tab] = (focusIndex() - 1).coerceAtLeast(0)
             Action.RIGHT -> if (n > 0) tabFocus[tab] = (focusIndex() + 1).coerceAtMost(n - 1)
             Action.PREV_TAB, Action.UP -> tab = (tab - 1 + TABS.size) % TABS.size
-            Action.NEXT_TAB, Action.DOWN -> tab = (tab + 1) % TABS.size
+            Action.NEXT_TAB, Action.DOWN -> if (tab == TABS.size - 1) openSettings() else tab = tab + 1
             Action.CONFIRM -> focusedTile()?.let { host.launch(it) }
             Action.DETAILS -> focusedTile()?.let { openDetails(it) }
             Action.QUICK_MENU -> openQuick()
