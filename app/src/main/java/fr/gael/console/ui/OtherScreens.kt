@@ -75,7 +75,7 @@ fun DetailsScreen(state: AppState) {
             modifier = Modifier.clickable { state.screen = fr.gael.console.Screen.HOME },
         )
         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TileView(tile, theme, 200.dp, focused = true)
+            TileView(tile, theme, 160.dp, focused = true)
             Spacer(Modifier.width(36.dp))
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(tile.subtitle.uppercase(), color = theme.accentColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
