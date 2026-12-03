@@ -1,0 +1,288 @@
+package fr.gael.console
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.hardware.input.InputManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.SoundEffectConstants
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
+import fr.gael.console.ui.ConsoleApp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.abs
+
+class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener {
+
+    private lateinit var state: AppState
+    private lateinit var inputManager: InputManager
+    private lateinit var audio: AudioManager
+
+    private var selectDownAt = 0L
+    private var lastStickAction: Action? = null
+    private var lastStickTime = 0L
+
+    private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) importBackground(uri)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        inputManager = getSystemService(Context.INPUT_SERVICE) as InputManager
+
+        setupFullscreen()
+        setupHighRefreshRate()
+
+        state = AppState(this, this, lifecycleScope)
+        if (state.brightness > 0f) setBrightness(state.brightness)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                state.handle(Action.BACK) // un launcher ne se ferme jamais avec Retour
+            }
+        })
+
+        setContent { ConsoleApp(state) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideSystemBars()
+        inputManager.registerInputDeviceListener(this, null)
+        refreshController()
+        reloadApps()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        inputManager.unregisterInputDeviceListener(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Bouton Home pressé alors qu'on est déjà sur le launcher : retour à l'accueil.
+        state.quickOpen = false
+        state.screen = Screen.HOME
+    }
+
+    // ---------------------------------------------------------------- écran
+
+    /** Plein écran natif : l'interface passe aussi derrière l'encoche / la caméra. */
+    private fun setupFullscreen() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val lp = window.attributes
+            lp.layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            window.attributes = lp
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideSystemBars()
+    }
+
+    private fun hideSystemBars() {
+        val c = WindowCompat.getInsetsController(window, window.decorView)
+        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        c.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    /** Demande le taux de rafraîchissement le plus élevé de l'écran (120 Hz sur le Zenfone 8). */
+    @Suppress("DEPRECATION")
+    private fun setupHighRefreshRate() {
+        val d = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) this.display else windowManager.defaultDisplay) ?: return
+        val current = d.mode
+        val best = d.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        val lp = window.attributes
+        lp.preferredDisplayModeId = best.modeId
+        lp.preferredRefreshRate = best.refreshRate
+        window.attributes = lp
+    }
+
+    // ---------------------------------------------------------------- manette
+
+    private fun refreshController() {
+        state.controllerConnected = InputDevice.getDeviceIds().any { id ->
+            val d = InputDevice.getDevice(id) ?: return@any false
+            val s = d.sources
+            !d.isVirtual && ((s and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                (s and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)
+        }
+        if (!state.controllerConnected) state.touchUnlocked = false
+    }
+
+    override fun onInputDeviceAdded(deviceId: Int) = refreshController()
+    override fun onInputDeviceRemoved(deviceId: Int) = refreshController()
+    override fun onInputDeviceChanged(deviceId: Int) = refreshController()
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        // Touches système qu'on laisse passer.
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN ||
+            code == KeyEvent.KEYCODE_HOME || code == KeyEvent.KEYCODE_POWER
+        ) return super.dispatchKeyEvent(event)
+
+        // Appui long (1,5 s) sur Select : débloque le tactile temporairement.
+        if (code == KeyEvent.KEYCODE_BUTTON_SELECT && state.listeningFor == null) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) selectDownAt = SystemClock.uptimeMillis()
+            if (event.action == KeyEvent.ACTION_UP && SystemClock.uptimeMillis() - selectDownAt > 1500) {
+                state.touchUnlocked = !state.touchUnlocked
+                state.showToast(if (state.touchUnlocked) "Tactile réactivé" else "Tactile coupé")
+                return true
+            }
+        }
+
+        // Mode assignation : le prochain bouton pressé est enregistré.
+        if (state.listeningFor != null) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                if (code == KeyEvent.KEYCODE_BACK) state.listeningFor = null else state.assignListened(code)
+            }
+            return true
+        }
+
+        val action = state.buttons.actionFor(code) ?: return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) state.handle(action)
+        return true
+    }
+
+    /** Stick gauche et croix analogique (HAT) -> directions, avec répétition. */
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        val joystick = (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        if (!joystick || event.action != MotionEvent.ACTION_MOVE) return super.dispatchGenericMotionEvent(event)
+
+        val x = pick(event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_HAT_X))
+        val y = pick(event.getAxisValue(MotionEvent.AXIS_Y), event.getAxisValue(MotionEvent.AXIS_HAT_Y))
+        val dir = when {
+            abs(x) > 0.6f && abs(x) >= abs(y) -> if (x > 0) Action.RIGHT else Action.LEFT
+            abs(y) > 0.6f -> if (y > 0) Action.DOWN else Action.UP
+            else -> null
+        }
+        val now = SystemClock.uptimeMillis()
+        if (dir == null) {
+            lastStickAction = null
+        } else if (dir != lastStickAction || now - lastStickTime > 220) {
+            lastStickAction = dir
+            lastStickTime = now
+            if (state.listeningFor == null) state.handle(dir)
+        }
+        return true
+    }
+
+    private fun pick(stick: Float, hat: Float) = if (abs(hat) > abs(stick)) hat else stick
+
+    /** Tactile coupé quand une manette est branchée (si l'option est active). */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (state.touchBlocked) return true
+        return super.dispatchTouchEvent(ev)
+    }
+
+    // ---------------------------------------------------------------- Host
+
+    private fun reloadApps() {
+        lifecycleScope.launch {
+            val list = withContext(Dispatchers.Default) { AppRepository.load(this@MainActivity) }
+            state.tiles = list
+        }
+    }
+
+    override fun launch(tile: Tile) {
+        val intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(tile.component())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            state.showToast("Impossible d'ouvrir " + tile.label)
+            reloadApps()
+        } catch (e: SecurityException) {
+            state.showToast("Impossible d'ouvrir " + tile.label)
+        }
+    }
+
+    override fun openAppInfo(tile: Tile) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + tile.packageName))
+        runCatching { startActivity(intent) }
+    }
+
+    override fun setBrightness(value: Float) {
+        val lp = window.attributes
+        lp.screenBrightness = value
+        window.attributes = lp
+    }
+
+    override fun changeVolume(up: Boolean) {
+        audio.adjustStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+            0,
+        )
+    }
+
+    override fun volumeLevel(): Float {
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        return audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
+    }
+
+    override fun pickBackground() {
+        pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    /** Copie l'image choisie dans l'appli pour qu'elle reste disponible. */
+    private fun importBackground(uri: Uri) {
+        lifecycleScope.launch {
+            val path = withContext(Dispatchers.IO) {
+                runCatching {
+                    filesDir.listFiles { f -> f.name.startsWith("fond_perso_") }?.forEach { it.delete() }
+                    val file = File(filesDir, "fond_perso_" + System.currentTimeMillis() + ".img")
+                    contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+                    file.absolutePath
+                }.getOrNull()
+            }
+            if (path != null) {
+                state.setCustomBackground(path)
+                state.showToast("Fond d'écran appliqué")
+            } else {
+                state.showToast("Impossible de lire cette image")
+            }
+        }
+    }
+
+    override fun openHomeSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+            .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+    }
+
+    override fun navSound() {
+        window.decorView.playSoundEffect(SoundEffectConstants.CLICK)
+    }
+}

@@ -1,0 +1,346 @@
+package fr.gael.console
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Ce que l'activité sait faire pour l'interface. */
+interface Host {
+    fun launch(tile: Tile)
+    fun openAppInfo(tile: Tile)
+    fun setBrightness(value: Float)
+    fun changeVolume(up: Boolean)
+    fun volumeLevel(): Float
+    fun pickBackground()
+    fun openHomeSettings()
+    fun navSound()
+}
+
+enum class Screen { HOME, DETAILS, SETTINGS }
+
+val TABS = listOf("Tout", "Cloud", "PC", "Android", "Applis")
+val SECTIONS = listOf("Thèmes", "Manette", "Applis affichées", "Général")
+val QUICK_ITEMS = listOf("Couper le tactile", "Luminosité", "Volume", "Paramètres", "Fermer")
+val REMAPPABLE = Action.entries.filter { it.remappable }
+const val THEME_COLS = 3
+
+class AppState(
+    context: Context,
+    private val host: Host,
+    private val scope: CoroutineScope,
+) {
+    private val prefs = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
+    val buttons = ButtonMap(context)
+    val themes = ThemeStore(context)
+
+    // --- Données
+    var tiles by mutableStateOf<List<Tile>>(emptyList())
+    var theme by mutableStateOf(themes.active())
+    var customBackground by mutableStateOf(themes.customBackground)
+    var installedThemes by mutableStateOf(themes.all())
+    var remoteThemes by mutableStateOf<List<ConsoleTheme>>(emptyList())
+    var catalogStatus by mutableStateOf("")
+    var catalogUrl by mutableStateOf(themes.catalogUrl)
+    private var toggled by mutableStateOf(prefs.getStringSet("toggled", emptySet())!!.toSet())
+
+    // --- Navigation
+    var screen by mutableStateOf(Screen.HOME)
+    var tab by mutableStateOf(0)
+    val tabFocus = mutableStateListOf(0, 0, 0, 0, 0)
+    var detailsTile by mutableStateOf<Tile?>(null)
+    var detailsFocus by mutableStateOf(0)
+    var quickOpen by mutableStateOf(false)
+    var quickFocus by mutableStateOf(0)
+    var section by mutableStateOf(0)
+    var inContent by mutableStateOf(false)
+    var contentFocus by mutableStateOf(0)
+
+    // --- Manette / réglages
+    var listeningFor by mutableStateOf<Action?>(null)
+    var buttonsVersion by mutableStateOf(0) // force l'affichage après un changement de bouton
+    var controllerConnected by mutableStateOf(false)
+    var noTouch by mutableStateOf(prefs.getBoolean("no_touch", true))
+    var touchUnlocked by mutableStateOf(false) // déblocage temporaire (appui long sur Select)
+    var brightness by mutableStateOf(prefs.getFloat("brightness", -1f))
+    var volume by mutableStateOf(0.5f)
+    var toast by mutableStateOf<String?>(null)
+
+    val touchBlocked: Boolean get() = noTouch && controllerConnected && !touchUnlocked
+
+    fun showToast(msg: String) {
+        toast = msg
+        scope.launch {
+            delay(2200)
+            if (toast == msg) toast = null
+        }
+    }
+
+    // ------------------------------------------------------------------ listes
+
+    fun isShownInHome(t: Tile): Boolean {
+        val default = t.category != Category.APP
+        return if (t.packageName in toggled) !default else default
+    }
+
+    fun toggleShown(t: Tile) {
+        toggled = if (t.packageName in toggled) toggled - t.packageName else toggled + t.packageName
+        prefs.edit().putStringSet("toggled", toggled).apply()
+    }
+
+    fun tilesFor(tabIndex: Int): List<Tile> = when (tabIndex) {
+        0 -> tiles.filter { isShownInHome(it) }
+        1 -> tiles.filter { it.category == Category.CLOUD }
+        2 -> tiles.filter { it.category == Category.PC }
+        3 -> tiles.filter { it.category == Category.ANDROID }
+        else -> tiles.sortedBy { it.label.lowercase() }
+    }
+
+    fun currentList() = tilesFor(tab)
+
+    fun focusIndex(): Int {
+        val n = currentList().size
+        return if (n == 0) 0 else tabFocus[tab].coerceIn(0, n - 1)
+    }
+
+    fun focusedTile(): Tile? = currentList().getOrNull(focusIndex())
+
+    fun allApps() = tiles.sortedBy { it.label.lowercase() }
+
+    fun themeEntries(): List<ConsoleTheme> =
+        installedThemes + remoteThemes.filter { r -> installedThemes.none { it.id == r.id } }
+
+    fun isInstalled(t: ConsoleTheme) = installedThemes.any { it.id == t.id }
+
+    private fun contentCount(): Int = when (section) {
+        0 -> 1 + themeEntries().size
+        1 -> 1 + REMAPPABLE.size + 1
+        2 -> allApps().size
+        else -> 3
+    }
+
+    // ------------------------------------------------------------------ entrées
+
+    /** Appelé quand la manette envoie un bouton pendant une assignation. */
+    fun assignListened(keyCode: Int) {
+        val a = listeningFor ?: return
+        buttons.assign(a, keyCode)
+        listeningFor = null
+        buttonsVersion++
+        showToast(a.label + " → " + ButtonMap.keyName(keyCode))
+    }
+
+    fun handle(action: Action) {
+        if (listeningFor != null) return
+        host.navSound()
+        if (quickOpen) {
+            handleQuick(action); return
+        }
+        when (screen) {
+            Screen.HOME -> handleHome(action)
+            Screen.DETAILS -> handleDetails(action)
+            Screen.SETTINGS -> handleSettings(action)
+        }
+    }
+
+    private fun handleHome(a: Action) {
+        val n = currentList().size
+        when (a) {
+            Action.LEFT -> if (n > 0) tabFocus[tab] = (focusIndex() - 1).coerceAtLeast(0)
+            Action.RIGHT -> if (n > 0) tabFocus[tab] = (focusIndex() + 1).coerceAtMost(n - 1)
+            Action.PREV_TAB, Action.UP -> tab = (tab - 1 + TABS.size) % TABS.size
+            Action.NEXT_TAB, Action.DOWN -> tab = (tab + 1) % TABS.size
+            Action.CONFIRM -> focusedTile()?.let { host.launch(it) }
+            Action.DETAILS -> focusedTile()?.let { openDetails(it) }
+            Action.QUICK_MENU -> openQuick()
+            Action.SETTINGS -> openSettings()
+            Action.BACK -> Unit
+        }
+    }
+
+    fun openDetails(t: Tile) {
+        detailsTile = t
+        detailsFocus = 0
+        screen = Screen.DETAILS
+    }
+
+    private fun handleDetails(a: Action) {
+        val t = detailsTile ?: run { screen = Screen.HOME; return }
+        when (a) {
+            Action.LEFT, Action.UP -> detailsFocus = 0
+            Action.RIGHT, Action.DOWN -> detailsFocus = 1
+            Action.CONFIRM -> if (detailsFocus == 0) host.launch(t) else host.openAppInfo(t)
+            Action.BACK, Action.DETAILS -> screen = Screen.HOME
+            Action.QUICK_MENU -> openQuick()
+            Action.SETTINGS -> openSettings()
+            else -> Unit
+        }
+    }
+
+    fun openQuick() {
+        volume = host.volumeLevel()
+        quickFocus = 0
+        quickOpen = true
+    }
+
+    private fun handleQuick(a: Action) {
+        when (a) {
+            Action.UP -> quickFocus = (quickFocus - 1).coerceAtLeast(0)
+            Action.DOWN -> quickFocus = (quickFocus + 1).coerceAtMost(QUICK_ITEMS.size - 1)
+            Action.LEFT, Action.RIGHT -> adjustQuick(a == Action.RIGHT)
+            Action.CONFIRM -> activateQuick(quickFocus)
+            Action.BACK, Action.QUICK_MENU -> quickOpen = false
+            Action.SETTINGS -> { quickOpen = false; openSettings() }
+            else -> Unit
+        }
+    }
+
+    fun adjustQuick(up: Boolean) {
+        when (quickFocus) {
+            1 -> setBrightnessValue(((if (brightness < 0) 0.5f else brightness) + if (up) 0.1f else -0.1f))
+            2 -> { host.changeVolume(up); volume = host.volumeLevel() }
+            else -> Unit
+        }
+    }
+
+    fun setBrightnessValue(v: Float) {
+        brightness = v.coerceIn(0.05f, 1f)
+        prefs.edit().putFloat("brightness", brightness).apply()
+        host.setBrightness(brightness)
+    }
+
+    fun activateQuick(i: Int) {
+        quickFocus = i
+        when (i) {
+            0 -> setNoTouch(!noTouch)
+            1, 2 -> adjustQuick(true)
+            3 -> { quickOpen = false; openSettings() }
+            else -> quickOpen = false
+        }
+    }
+
+    fun setNoTouch(v: Boolean) {
+        noTouch = v
+        touchUnlocked = false
+        prefs.edit().putBoolean("no_touch", v).apply()
+    }
+
+    fun openSettings() {
+        screen = Screen.SETTINGS
+        inContent = false
+        contentFocus = 0
+    }
+
+    private fun handleSettings(a: Action) {
+        if (!inContent) {
+            when (a) {
+                Action.UP -> { section = (section - 1).coerceAtLeast(0); contentFocus = 0 }
+                Action.DOWN -> { section = (section + 1).coerceAtMost(SECTIONS.size - 1); contentFocus = 0 }
+                Action.RIGHT, Action.CONFIRM -> { inContent = true; contentFocus = 0 }
+                Action.PREV_TAB -> { section = (section - 1 + SECTIONS.size) % SECTIONS.size; contentFocus = 0 }
+                Action.NEXT_TAB -> { section = (section + 1) % SECTIONS.size; contentFocus = 0 }
+                Action.BACK, Action.SETTINGS -> screen = Screen.HOME
+                Action.QUICK_MENU -> openQuick()
+                else -> Unit
+            }
+            return
+        }
+        val n = contentCount()
+        val i = contentFocus
+        if (section == 0) {
+            // index 0 = bouton "Actualiser", puis une grille de THEME_COLS colonnes
+            val j = i - 1
+            when (a) {
+                Action.LEFT -> if (i == 0 || j % THEME_COLS == 0) inContent = false else contentFocus = i - 1
+                Action.RIGHT -> if (i > 0 && i + 1 < n && (j + 1) % THEME_COLS != 0) contentFocus = i + 1
+                Action.UP -> contentFocus = if (i == 0) 0 else if (j < THEME_COLS) 0 else i - THEME_COLS
+                Action.DOWN -> contentFocus = if (i == 0) (if (n > 1) 1 else 0) else (i + THEME_COLS).coerceAtMost(n - 1)
+                Action.CONFIRM -> activateContent(i)
+                Action.BACK -> inContent = false
+                Action.SETTINGS -> screen = Screen.HOME
+                Action.QUICK_MENU -> openQuick()
+                else -> Unit
+            }
+            return
+        }
+        when (a) {
+            Action.UP -> contentFocus = (i - 1).coerceAtLeast(0)
+            Action.DOWN -> contentFocus = (i + 1).coerceAtMost((n - 1).coerceAtLeast(0))
+            Action.LEFT, Action.BACK -> inContent = false
+            Action.CONFIRM -> activateContent(i)
+            Action.SETTINGS -> screen = Screen.HOME
+            Action.QUICK_MENU -> openQuick()
+            else -> Unit
+        }
+    }
+
+    fun activateContent(i: Int) {
+        contentFocus = i
+        inContent = true
+        when (section) {
+            0 -> if (i == 0) refreshCatalog() else themeEntries().getOrNull(i - 1)?.let { applyOrInstall(it) }
+            1 -> when {
+                i == 0 -> setNoTouch(!noTouch)
+                i <= REMAPPABLE.size -> {
+                    listeningFor = REMAPPABLE[i - 1]
+                    showToast("Appuie sur un bouton de la manette…")
+                }
+                else -> { buttons.reset(); buttonsVersion++; showToast("Boutons par défaut rétablis") }
+            }
+            2 -> allApps().getOrNull(i)?.let { toggleShown(it) }
+            else -> when (i) {
+                0 -> host.pickBackground()
+                1 -> setCustomBackground(null)
+                else -> host.openHomeSettings()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ thèmes
+
+    fun setCustomBackground(path: String?) {
+        themes.customBackground = path
+        customBackground = path
+    }
+
+    fun updateCatalogUrl(url: String) {
+        catalogUrl = url
+        themes.catalogUrl = url
+    }
+
+    fun refreshCatalog() {
+        catalogStatus = "Chargement du catalogue…"
+        scope.launch {
+            runCatching { themes.fetchCatalog() }
+                .onSuccess {
+                    remoteThemes = it
+                    catalogStatus = if (it.isEmpty()) "Aucun nouveau thème dans le catalogue" else it.size.toString() + " thème(s) disponible(s)"
+                }
+                .onFailure { catalogStatus = "Catalogue injoignable : vérifie l'adresse dans Général" }
+        }
+    }
+
+    fun applyOrInstall(t: ConsoleTheme) {
+        if (isInstalled(t)) {
+            themes.activeId = t.id
+            theme = themes.active()
+            showToast("Thème « " + t.name + " » appliqué")
+            return
+        }
+        showToast("Installation de « " + t.name + " »…")
+        scope.launch {
+            runCatching { themes.install(t) }
+                .onSuccess {
+                    installedThemes = themes.all()
+                    themes.activeId = it.id
+                    theme = themes.active()
+                    showToast("Thème « " + it.name + " » installé et appliqué")
+                }
+                .onFailure { showToast("Échec du téléchargement du thème") }
+        }
+    }
+}

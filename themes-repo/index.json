@@ -1,0 +1,34 @@
+{
+  "themes": [
+    {
+      "id": "ocean",
+      "name": "Océan",
+      "author": "Gael",
+      "background": "#020B14",
+      "surface": "#0B1E2E",
+      "accent": "#3FB8FF",
+      "text": "#EAF6FF",
+      "tileShape": "rounded",
+      "tileFill": "#0F2A40",
+      "tileAlpha": 1.0,
+      "borderWidth": 0,
+      "animatedBackground": true
+    },
+    {
+      "id": "verre-rose",
+      "name": "Verre rose",
+      "author": "Gael",
+      "background": "#14060F",
+      "surface": "#2A1020",
+      "accent": "#FF7AB6",
+      "text": "#FFFFFF",
+      "tileShape": "circle",
+      "tileFill": "#FFFFFF",
+      "tileAlpha": 0.15,
+      "borderWidth": 1,
+      "borderColor": "#80FFFFFF",
+      "animatedBackground": true,
+      "backgroundImage": "https://raw.githubusercontent.com/TON-PSEUDO/console-themes/main/fonds/verre-rose.jpg"
+    }
+  ]
+}
