@@ -85,13 +85,16 @@ fun Backdrop(theme: ConsoleTheme, customBackground: String?, animate: Boolean = 
         val bmp = bitmap
         if (bmp != null) {
             Image(bmp, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+            // Les photos perso sont assombries pour la lisibilité ; les fonds de thème le sont déjà.
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (customBackground != null) 0.45f else 0.15f)))
         }
         if (theme.animatedBackground && animate) {
             when (theme.backgroundStyle) {
                 "wave" -> AnimatedWave(theme.accentColor, light)
                 "bubbles" -> AnimatedBubbles(theme.accentColor, light)
                 "pixels" -> AnimatedPixels(theme.accentColor, light)
+                "embers" -> AnimatedEmbers(theme.accentColor, light)
+                "fog" -> AnimatedFog(theme.accentColor, light)
                 else -> AnimatedGlow(theme.accentColor, light)
             }
         }
@@ -268,5 +271,50 @@ private fun AnimatedPixels(accent: Color, light: Boolean) {
                 yy += 3f * density
             }
         }
+    }
+}
+
+/** Braises qui s'élèvent en vacillant, comme au-dessus d'un feu. */
+@Composable
+private fun AnimatedEmbers(accent: Color, light: Boolean) {
+    val p = loopProgress(16_000, "embers")
+    val embers = remember(light) {
+        List(if (light) 14 else 40) { i -> floatArrayOf((i * 0.137f + 0.03f) % 1f, (i * 0.613f) % 1f, 0.6f + (i % 5) * 0.2f, (i % 7) / 7f) }
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        embers.forEach { e ->
+            val y = ((e[1] - p * e[2] * 2f) % 1f + 1f) % 1f
+            val sway = sin((p * 10f * e[2] + e[3] * 6f) * PI.toFloat()) * w * 0.012f
+            val flicker = 0.5f + 0.5f * sin((p * 40f + e[3] * 13f) * PI.toFloat())
+            val fadeTop = (y * 1.4f).coerceAtMost(1f) // s'éteignent en montant
+            val c = Offset(e[0] * w + sway, y * h)
+            val r = (1.5f + e[2] * 1.6f) * density
+            drawCircle(accent.copy(alpha = 0.18f * fadeTop * flicker), radius = r * 3.5f, center = c)
+            drawCircle(Color(0xFFFFD27A).copy(alpha = 0.85f * fadeTop * flicker), radius = r, center = c)
+        }
+    }
+}
+
+/** Nappes de brume qui dérivent lentement au ras du sol. */
+@Composable
+private fun AnimatedFog(accent: Color, light: Boolean) {
+    val p = loopProgress(60_000, "fog")
+    val banks = remember(light) { List(if (light) 3 else 6) { i -> floatArrayOf((i * 0.29f) % 1f, 0.55f + (i % 3) * 0.13f, 0.5f + (i % 4) * 0.25f) } }
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        banks.forEach { b ->
+            val x = (((b[0] + p * b[2]) % 1f) * 1.6f - 0.3f) * w
+            val c = Offset(x, b[1] * h)
+            val rx = w * 0.35f
+            drawOval(
+                Brush.radialGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent), center = c, radius = rx),
+                topLeft = Offset(c.x - rx, c.y - rx * 0.22f),
+                size = Size(rx * 2f, rx * 0.44f),
+            )
+        }
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, accent.copy(alpha = 0.06f))), topLeft = Offset(0f, h * 0.6f), size = Size(w, h * 0.4f))
     }
 }
