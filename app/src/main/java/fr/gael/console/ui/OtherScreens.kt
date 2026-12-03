@@ -505,6 +505,12 @@ private fun GeneralSection(state: AppState) {
         ) {
             Switch(state.bgAnimations, theme)
         }
+        SettingRow(
+            state, 5, "Mode console",
+            "Zéro notification (seules les alarmes passent) et Wi-Fi en faible latence, même pendant les jeux",
+        ) {
+            Switch(state.consoleMode, theme)
+        }
         Text("Adresse du catalogue de thèmes (fichier index.json sur GitHub)", color = theme.mutedColor, fontSize = 13.sp,
             modifier = Modifier.padding(top = 6.dp))
         OutlinedTextField(

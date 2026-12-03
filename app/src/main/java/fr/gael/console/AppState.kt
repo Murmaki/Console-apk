@@ -22,6 +22,7 @@ interface Host {
     fun checkUpdate(silent: Boolean)
     fun installUpdate()
     fun setMusic(on: Boolean)
+    fun applyConsoleMode(on: Boolean, askPermission: Boolean)
 }
 
 enum class Screen { START, HOME, DETAILS, SETTINGS }
@@ -74,6 +75,7 @@ class AppState(
     var musicOn by mutableStateOf(prefs.getBoolean("music", true))
     var lowPowerDevice by mutableStateOf(false)
     var bgAnimations by mutableStateOf(prefs.getBoolean("bg_anim", true))
+    var consoleMode by mutableStateOf(prefs.getBoolean("console_mode", false))
     var volume by mutableStateOf(0.5f)
     var toast by mutableStateOf<String?>(null)
 
@@ -135,7 +137,7 @@ class AppState(
         0 -> 1 + themeEntries().size
         1 -> 1 + REMAPPABLE.size + 1
         2 -> allApps().size
-        3 -> 5
+        3 -> 6
         else -> 2
     }
 
@@ -320,9 +322,14 @@ class AppState(
                 1 -> applyCustomBackground(null)
                 2 -> host.openHomeSettings()
                 3 -> toggleMusic()
-                else -> {
+                4 -> {
                     bgAnimations = !bgAnimations
                     prefs.edit().putBoolean("bg_anim", bgAnimations).apply()
+                }
+                else -> {
+                    consoleMode = !consoleMode
+                    prefs.edit().putBoolean("console_mode", consoleMode).apply()
+                    host.applyConsoleMode(consoleMode, askPermission = true)
                 }
             }
             else -> if (i == 0) host.checkUpdate(false) else host.installUpdate()

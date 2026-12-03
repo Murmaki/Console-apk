@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
     private lateinit var inputManager: InputManager
     private lateinit var audio: AudioManager
     private val music = AmbientMusic()
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
 
     private var selectDownAt = 0L
     private var firstTapAt = 0L
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         refreshController()
         reloadApps()
         if (state.musicOn) music.resume()
+        if (state.consoleMode) applyConsoleMode(true, askPermission = false)
     }
 
     override fun onPause() {
@@ -91,6 +93,35 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
     override fun onDestroy() {
         music.stop()
         super.onDestroy()
+    }
+
+    /**
+     * Mode console : "Ne pas déranger" (seules les alarmes passent) + Wi-Fi en faible latence.
+     * Reste actif pendant les jeux, jusqu'à ce qu'on le coupe dans les paramètres.
+     */
+    override fun applyConsoleMode(on: Boolean, askPermission: Boolean) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (nm.isNotificationPolicyAccessGranted) {
+            nm.setInterruptionFilter(
+                if (on) android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS
+                else android.app.NotificationManager.INTERRUPTION_FILTER_ALL,
+            )
+        } else if (on && askPermission) {
+            state.showToast("Autorise Console dans « Ne pas déranger », puis reviens")
+            runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+        }
+        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+        if (on) {
+            if (wifiLock == null) {
+                @Suppress("DEPRECATION")
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                wifiLock = runCatching { wm.createWifiLock(mode, "console").apply { setReferenceCounted(false); acquire() } }.getOrNull()
+            }
+        } else {
+            runCatching { wifiLock?.release() }
+            wifiLock = null
+        }
     }
 
     override fun setMusic(on: Boolean) {
