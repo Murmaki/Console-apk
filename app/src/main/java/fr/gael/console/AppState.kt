@@ -25,6 +25,7 @@ interface Host {
     fun installUpdate()
     fun setMusic(on: Boolean)
     fun applyConsoleMode(on: Boolean, askPermission: Boolean)
+    fun measurePing()
 }
 
 enum class Screen { START, HOME, DETAILS, SETTINGS }
@@ -86,6 +87,15 @@ class AppState(
     var consoleMode by mutableStateOf(prefs.getBoolean("console_mode", false))
     var sfxOn by mutableStateOf(prefs.getBoolean("sfx", true))
     var launching by mutableStateOf<Tile?>(null) // appli en cours de lancement (animation)
+    var net by mutableStateOf<NetStatus?>(null)
+    var pingMs by mutableStateOf<Int?>(null)
+    var pingLabel by mutableStateOf("")
+    var pcAddress by mutableStateOf(prefs.getString("pc_address", "") ?: "")
+
+    fun updatePcAddress(v: String) {
+        pcAddress = v.trim()
+        prefs.edit().putString("pc_address", pcAddress).apply()
+    }
     var volume by mutableStateOf(0.5f)
     var toast by mutableStateOf<String?>(null)
 
@@ -205,8 +215,15 @@ class AppState(
     fun launchTile(t: Tile) {
         if (launching != null) return
         launching = t
+        val streaming = t.category == Category.PC || t.category == Category.CLOUD
+        if (streaming) {
+            pingMs = null
+            pingLabel = "Mesure de la latence…"
+            host.measurePing()
+        }
         scope.launch {
-            delay(650)
+            // Pour un stream, on laisse le temps de voir le bilan réseau (plus longtemps s'il y a un souci).
+            delay(if (!streaming) 650 else if (net?.warning != null) 2600 else 1400)
             host.launch(t)
             delay(1200)
             launching = null

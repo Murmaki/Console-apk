@@ -27,9 +27,10 @@ data class Tile(
     val category: Category,
     val icon: ImageBitmap,
     val iconBitmap: Bitmap? = null,
+    val shortcutId: String? = null, // raccourci d'appli (ex. un jeu précis dans Moonlight)
 ) {
     val subtitle: String
-        get() = when (category) {
+        get() = if (shortcutId != null) "Lancement direct du jeu" else when (category) {
             Category.CLOUD -> "Cloud gaming"
             Category.PC -> "Streaming depuis ton PC"
             Category.ANDROID -> "Jeu Android"
@@ -96,6 +97,34 @@ object AppRepository {
             .sortedWith(compareBy({ it.category.ordinal }, { it.label.lowercase() }))
     }
 
+    /**
+     * Raccourcis des applis de streaming (ex. jeux créés dans Moonlight avec « Créer un raccourci »).
+     * Accessible seulement quand Console est l'écran d'accueil par défaut.
+     */
+    fun loadShortcuts(context: Context): List<Tile> {
+        val la = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? android.content.pm.LauncherApps ?: return emptyList()
+        if (!runCatching { la.hasShortcutHostPermission() }.getOrDefault(false)) return emptyList()
+        val user = android.os.Process.myUserHandle()
+        val dpi = context.resources.displayMetrics.densityDpi
+        val sizePx = (context.resources.displayMetrics.density * 96).toInt()
+        val pm = context.packageManager
+        return (pcPackages.map { it to Category.PC } + cloudPackages.map { it to Category.CLOUD }).flatMap { (pkg, cat) ->
+            runCatching {
+                val q = android.content.pm.LauncherApps.ShortcutQuery()
+                    .setPackage(pkg)
+                    .setQueryFlags(
+                        android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
+                            android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC,
+                    )
+                (la.getShortcuts(q, user) ?: emptyList()).filter { it.isEnabled }.map { s ->
+                    val d = la.getShortcutIconDrawable(s, dpi) ?: pm.getApplicationIcon(pkg)
+                    val bmp = d.toBitmap(sizePx, sizePx)
+                    Tile(pkg, "shortcut:" + s.id, (s.shortLabel ?: s.id).toString(), cat, bmp.asImageBitmap(), bmp, s.id)
+                }
+            }.getOrDefault(emptyList())
+        }.distinctBy { it.packageName + "/" + it.activity }
+    }
+
     /** Liste et icônes gardées sur le téléphone : l'accueil s'affiche tout de suite au lancement. */
     fun loadCached(context: Context): List<Tile> = runCatching {
         val prefs = context.getSharedPreferences("apps_cache", Context.MODE_PRIVATE)
@@ -106,7 +135,8 @@ object AppRepository {
             val pkg = o.getString("p")
             val act = o.getString("a")
             val bmp = BitmapFactory.decodeFile(File(dir, iconName(pkg, act)).absolutePath) ?: return@mapNotNull null
-            Tile(pkg, act, o.getString("l"), Category.valueOf(o.getString("c")), bmp.asImageBitmap())
+            Tile(pkg, act, o.getString("l"), Category.valueOf(o.getString("c")), bmp.asImageBitmap(),
+                shortcutId = o.optString("s", "").ifEmpty { null })
         }
     }.getOrDefault(emptyList())
 
@@ -122,7 +152,7 @@ object AppRepository {
                 if (!f.exists()) {
                     f.outputStream().use { t.iconBitmap?.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 }
-                arr.put(JSONObject().put("p", t.packageName).put("a", t.activity).put("l", t.label).put("c", t.category.name))
+                arr.put(JSONObject().put("p", t.packageName).put("a", t.activity).put("l", t.label).put("c", t.category.name).put("s", t.shortcutId ?: ""))
             }
             dir.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() }
             context.getSharedPreferences("apps_cache", Context.MODE_PRIVATE).edit().putString("list", arr.toString()).apply()

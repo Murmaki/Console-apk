@@ -108,6 +108,14 @@ fun HomeScreen(state: AppState) {
                 if (state.usingController) "Manette" else if (state.controllerConnected) "Tactile · manette connectée" else "Tactile",
                 color = theme.mutedColor, fontSize = 13.sp,
             )
+            state.net?.let { n ->
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    n.short,
+                    color = if (n.warning != null) androidx.compose.ui.graphics.Color(0xFFFFA94D) else theme.mutedColor,
+                    fontSize = 13.sp,
+                )
+            }
             Spacer(Modifier.width(16.dp))
             Clock(theme)
         }

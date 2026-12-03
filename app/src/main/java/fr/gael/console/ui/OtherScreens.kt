@@ -87,7 +87,7 @@ fun DetailsScreen(state: AppState) {
                     PillButton("▶  Lancer", primary = true, focused = state.detailsFocus == 0, theme = theme) {
                         state.detailsFocus = 0; state.handle(Action.CONFIRM)
                     }
-                    PillButton("Infos de l'appli", primary = false, focused = state.detailsFocus == 1, theme = theme) {
+                    PillButton(if (tile.shortcutId != null) "Retirer" else "Infos de l'appli", primary = false, focused = state.detailsFocus == 1, theme = theme) {
                         state.detailsFocus = 1; state.handle(Action.CONFIRM)
                     }
                 }
@@ -518,6 +518,21 @@ private fun GeneralSection(state: AppState) {
         SettingRow(state, 6, "Sons de navigation", "Petits sons quand tu te déplaces, valides ou lances une appli") {
             Switch(state.sfxOn, theme)
         }
+        Text("Adresse IP du PC (facultatif, pour mesurer la latence avant un stream, ex. 192.168.1.20)", color = theme.mutedColor, fontSize = 13.sp,
+            modifier = Modifier.padding(top = 6.dp))
+        OutlinedTextField(
+            value = state.pcAddress,
+            onValueChange = { state.updatePcAddress(it) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = theme.textColor,
+                unfocusedTextColor = theme.textColor,
+                focusedBorderColor = theme.accentColor,
+                unfocusedBorderColor = theme.mutedColor.copy(alpha = 0.4f),
+                cursorColor = theme.accentColor,
+            ),
+        )
         Text("Adresse du catalogue de thèmes (fichier index.json sur GitHub)", color = theme.mutedColor, fontSize = 13.sp,
             modifier = Modifier.padding(top = 6.dp))
         OutlinedTextField(

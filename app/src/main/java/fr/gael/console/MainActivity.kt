@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
     private lateinit var inputManager: InputManager
     private lateinit var audio: AudioManager
     private lateinit var music: AmbientMusic
+    private var netJob: kotlinx.coroutines.Job? = null
     private lateinit var sfx: Sfx
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
 
@@ -86,6 +87,13 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         reloadApps()
         if (state.musicOn) music.resume()
         state.launching = null
+        netJob?.cancel()
+        netJob = lifecycleScope.launch {
+            while (true) {
+                state.net = withContext(Dispatchers.IO) { runCatching { Network.status(this@MainActivity) }.getOrNull() }
+                kotlinx.coroutines.delay(4000)
+            }
+        }
         if (state.consoleMode) applyConsoleMode(true, askPermission = false)
     }
 
@@ -93,6 +101,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         super.onPause()
         inputManager.unregisterInputDeviceListener(this)
         music.pause() // on coupe la musique quand un jeu ou une appli s'ouvre
+        netJob?.cancel()
     }
 
     override fun onDestroy() {
@@ -127,6 +136,22 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
         } else {
             runCatching { wifiLock?.release() }
             wifiLock = null
+        }
+    }
+
+    override fun measurePing() {
+        lifecycleScope.launch {
+            state.net = withContext(Dispatchers.IO) { runCatching { Network.status(this@MainActivity) }.getOrNull() }
+            val pc = state.pcAddress
+            val target = pc.ifEmpty { Network.gateway(this@MainActivity) ?: "" }
+            if (target.isEmpty()) {
+                state.pingLabel = ""
+                return@launch
+            }
+            val ms = withContext(Dispatchers.IO) { Network.ping(target) }
+            val who = if (pc.isNotEmpty()) "le PC" else "la box"
+            state.pingMs = ms
+            state.pingLabel = if (ms == null) "Pas de réponse de " + who else "Latence vers " + who + " : " + ms + " ms"
         }
     }
 
@@ -288,13 +313,26 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
                 val cached = withContext(Dispatchers.IO) { AppRepository.loadCached(this@MainActivity) }
                 if (cached.isNotEmpty() && state.tiles.isEmpty()) state.tiles = cached
             }
-            val list = withContext(Dispatchers.Default) { AppRepository.load(this@MainActivity) }
+            val list = withContext(Dispatchers.Default) {
+                AppRepository.load(this@MainActivity) + AppRepository.loadShortcuts(this@MainActivity)
+            }
             state.tiles = list
             withContext(Dispatchers.IO) { AppRepository.saveCache(this@MainActivity, list) }
         }
     }
 
     override fun launch(tile: Tile) {
+        val shortcut = tile.shortcutId
+        if (shortcut != null) {
+            try {
+                val la = getSystemService(Context.LAUNCHER_APPS_SERVICE) as android.content.pm.LauncherApps
+                la.startShortcut(tile.packageName, shortcut, null, null, android.os.Process.myUserHandle())
+            } catch (e: Exception) {
+                state.showToast("Raccourci indisponible : " + tile.label)
+                reloadApps()
+            }
+            return
+        }
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(tile.component())
@@ -310,6 +348,22 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
     }
 
     override fun openAppInfo(tile: Tile) {
+        val shortcut = tile.shortcutId
+        if (shortcut != null) {
+            // Pour un raccourci : on le retire de l'onglet (on le "dé-épingle").
+            runCatching {
+                val la = getSystemService(Context.LAUNCHER_APPS_SERVICE) as android.content.pm.LauncherApps
+                val user = android.os.Process.myUserHandle()
+                val q = android.content.pm.LauncherApps.ShortcutQuery().setPackage(tile.packageName)
+                    .setQueryFlags(android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+                val keep = (la.getShortcuts(q, user) ?: emptyList()).map { it.id }.filter { it != shortcut }
+                la.pinShortcuts(tile.packageName, keep, user)
+                state.showToast("« " + tile.label + " » retiré")
+                state.screen = Screen.HOME
+                reloadApps()
+            }.onFailure { state.showToast("Impossible de retirer ce raccourci") }
+            return
+        }
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + tile.packageName))
         runCatching { startActivity(intent) }
     }

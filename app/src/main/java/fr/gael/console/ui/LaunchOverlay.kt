@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +76,27 @@ fun LaunchOverlay(state: AppState) {
                 color = theme.textColor, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.alpha(fade.value),
             )
+            val streaming = tile.category == fr.gael.console.Category.PC || tile.category == fr.gael.console.Category.CLOUD
+            val n = state.net
+            if (streaming && n != null) {
+                Spacer(Modifier.height(14.dp))
+                Column(
+                    Modifier
+                        .alpha(fade.value)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(theme.surfaceColor.copy(alpha = 0.9f))
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(n.detail, color = theme.textColor, fontSize = 13.sp)
+                    if (state.pingLabel.isNotEmpty()) {
+                        Text(state.pingLabel, color = theme.mutedColor, fontSize = 13.sp)
+                    }
+                    n.warning?.let {
+                        Text("⚠ " + it, color = androidx.compose.ui.graphics.Color(0xFFFFA94D), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
     }
 }
