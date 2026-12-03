@@ -360,6 +360,8 @@ class AppState(
         }
     }
 
+    fun computeAdvice() = host.computeAdvice()
+
     /** Son d'interface pour les actions au tactile. */
     fun click(kind: Sfx.Kind = Sfx.Kind.CONFIRM) {
         if (launching == null) host.sound(kind)
