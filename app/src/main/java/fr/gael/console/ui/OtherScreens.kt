@@ -680,7 +680,24 @@ private fun StreamingSection(state: AppState) {
             state, 0, "Mode streaming automatique",
             "Avant chaque stream : mémoire libérée, musique coupée, notifications bloquées le temps du jeu",
         ) { Switch(state.streamingMode, theme) }
-        SettingRow(state, 1, "Ouvrir Moonlight", "Pour appliquer les réglages conseillés ci-dessous")
+        SettingRow(state, 1, "Ouvrir Moonlight / Artemis", "Pour appliquer les réglages conseillés ci-dessous")
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(theme.surfaceColor).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Mettre un jeu du PC sur l'accueil", color = theme.textColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Dans Artemis ou Moonlight, ouvre ton PC, fais un appui long sur le jeu puis « Créer un raccourci ». " +
+                    "Il apparaît en tuile dans l'onglet PC et se lance directement.",
+                color = theme.mutedColor, fontSize = 13.sp,
+            )
+            if (!state.shortcutsAllowed) {
+                Text(
+                    "⚠ Console doit être ton écran d'accueil par défaut pour afficher ces raccourcis (Général > Définir comme écran d'accueil).",
+                    color = androidx.compose.ui.graphics.Color(0xFFFFA94D), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
         Text(
             "Réglages conseillés pour cet appareil" + (state.net?.let { " · " + it.short } ?: ""),
             color = theme.textColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,

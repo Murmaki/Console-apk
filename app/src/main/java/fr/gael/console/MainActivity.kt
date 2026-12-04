@@ -168,8 +168,7 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
     }
 
     override fun openMoonlight() {
-        val pkg = listOf("com.limelight", "com.limelight.root", "com.artemis.android")
-            .firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
+        val pkg = state.tiles.firstOrNull { it.shortcutId == null && AppRepository.isPcStreaming(it.packageName, it.label) }?.packageName
         if (pkg == null) {
             state.showToast("Moonlight n'est pas installé")
             return
@@ -360,7 +359,9 @@ class MainActivity : ComponentActivity(), Host, InputManager.InputDeviceListener
                 if (cached.isNotEmpty() && state.tiles.isEmpty()) state.tiles = cached
             }
             val list = withContext(Dispatchers.Default) {
-                AppRepository.load(this@MainActivity) + AppRepository.loadShortcuts(this@MainActivity)
+                val apps = AppRepository.load(this@MainActivity)
+                state.shortcutsAllowed = AppRepository.canReadShortcuts(this@MainActivity)
+                apps + AppRepository.loadShortcuts(this@MainActivity, apps)
             }
             state.tiles = list
             withContext(Dispatchers.IO) { AppRepository.saveCache(this@MainActivity, list) }

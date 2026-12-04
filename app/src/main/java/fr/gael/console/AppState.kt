@@ -105,6 +105,7 @@ class AppState(
     var pingMs by mutableStateOf<Int?>(null)
     var streamingMode by mutableStateOf(prefs.getBoolean("streaming_mode", true))
     var advice by mutableStateOf<List<Pair<String, String>>>(emptyList())
+    var shortcutsAllowed by mutableStateOf(true)
     var pingLabel by mutableStateOf("")
     var pcAddress by mutableStateOf(prefs.getString("pc_address", "") ?: "")
 

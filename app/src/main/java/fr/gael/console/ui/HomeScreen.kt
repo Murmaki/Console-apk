@@ -185,7 +185,7 @@ fun Footer(state: AppState, content: @Composable () -> Unit) {
 private fun Carousel(state: AppState, list: List<Tile>, big: androidx.compose.ui.unit.Dp) {
     val theme = state.theme
     if (list.isEmpty()) {
-        Text("Aucune appli dans cet onglet", color = theme.mutedColor, fontSize = 16.sp)
+        Text(if (state.tab == 2) "Aucun jeu PC : dans Artemis/Moonlight, appui long sur un jeu > « Créer un raccourci »" else "Aucune appli dans cet onglet", color = theme.mutedColor, fontSize = 16.sp)
         return
     }
     val focus = state.focusIndex()

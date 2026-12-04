@@ -77,7 +77,7 @@ object AppRepository {
                     val ai = ri.activityInfo.applicationInfo
                     val pkg = ri.activityInfo.packageName
                     val cat = when {
-                        pkg in pcPackages -> Category.PC
+                        isPcStreaming(pkg, ri.loadLabel(pm).toString()) -> Category.PC
                         pkg in cloudPackages -> Category.CLOUD
                         isGame(ai) -> Category.ANDROID
                         else -> Category.APP
@@ -101,28 +101,60 @@ object AppRepository {
      * Raccourcis des applis de streaming (ex. jeux créés dans Moonlight avec « Créer un raccourci »).
      * Accessible seulement quand Console est l'écran d'accueil par défaut.
      */
-    fun loadShortcuts(context: Context): List<Tile> {
+    /** Moonlight et ses variantes (Artemis, Moonlight Noir…), même sous un autre nom de paquet. */
+    fun isPcStreaming(pkg: String, label: String = ""): Boolean =
+        pkg in pcPackages ||
+            listOf("limelight", "moonlight", "artemis").any { pkg.contains(it, ignoreCase = true) } ||
+            listOf("artemis", "moonlight").any { label.contains(it, ignoreCase = true) }
+
+    /** Indique si Android donne accès aux raccourcis (seulement quand Console est l'écran d'accueil). */
+    fun canReadShortcuts(context: Context): Boolean {
+        val la = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? android.content.pm.LauncherApps ?: return false
+        return runCatching { la.hasShortcutHostPermission() }.getOrDefault(false)
+    }
+
+    /**
+     * Raccourcis posés sur l'accueil (ex. un jeu créé dans Artemis/Moonlight avec « Créer un raccourci »),
+     * quelle que soit l'appli d'origine, plus les raccourcis récents des applis de streaming.
+     * Accessible seulement quand Console est l'écran d'accueil par défaut.
+     */
+    fun loadShortcuts(context: Context, apps: List<Tile>): List<Tile> {
         val la = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? android.content.pm.LauncherApps ?: return emptyList()
         if (!runCatching { la.hasShortcutHostPermission() }.getOrDefault(false)) return emptyList()
         val user = android.os.Process.myUserHandle()
         val dpi = context.resources.displayMetrics.densityDpi
         val sizePx = (context.resources.displayMetrics.density * 96).toInt()
         val pm = context.packageManager
-        return (pcPackages.map { it to Category.PC } + cloudPackages.map { it to Category.CLOUD }).flatMap { (pkg, cat) ->
+        val labels = apps.associate { it.packageName to it.label }
+        fun category(pkg: String): Category = when {
+            isPcStreaming(pkg, labels[pkg] ?: "") -> Category.PC
+            pkg in cloudPackages -> Category.CLOUD
+            else -> apps.firstOrNull { it.packageName == pkg }?.category?.takeIf { it == Category.ANDROID } ?: Category.APP
+        }
+        fun toTile(s: android.content.pm.ShortcutInfo): Tile? = runCatching {
+            val d = la.getShortcutIconDrawable(s, dpi) ?: pm.getApplicationIcon(s.getPackage())
+            val bmp = d.toBitmap(sizePx, sizePx)
+            Tile(s.getPackage(), "shortcut:" + s.id, (s.shortLabel ?: s.id).toString(), category(s.getPackage()), bmp.asImageBitmap(), bmp, s.id)
+        }.getOrNull()
+
+        // 1) Tous les raccourcis épinglés sur Console, de n'importe quelle appli.
+        val pinned = runCatching {
+            val q = android.content.pm.LauncherApps.ShortcutQuery()
+                .setQueryFlags(android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+            (la.getShortcuts(q, user) ?: emptyList()).filter { it.isEnabled }.mapNotNull { toTile(it) }
+        }.getOrDefault(emptyList())
+
+        // 2) Raccourcis récents proposés par les applis de streaming (ex. tes PC dans Moonlight).
+        val streamPkgs = apps.filter { it.category == Category.PC || it.category == Category.CLOUD }.map { it.packageName }.distinct()
+        val dynamic = streamPkgs.flatMap { pkg ->
             runCatching {
                 val q = android.content.pm.LauncherApps.ShortcutQuery()
                     .setPackage(pkg)
-                    .setQueryFlags(
-                        android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
-                            android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC,
-                    )
-                (la.getShortcuts(q, user) ?: emptyList()).filter { it.isEnabled }.map { s ->
-                    val d = la.getShortcutIconDrawable(s, dpi) ?: pm.getApplicationIcon(pkg)
-                    val bmp = d.toBitmap(sizePx, sizePx)
-                    Tile(pkg, "shortcut:" + s.id, (s.shortLabel ?: s.id).toString(), cat, bmp.asImageBitmap(), bmp, s.id)
-                }
+                    .setQueryFlags(android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC)
+                (la.getShortcuts(q, user) ?: emptyList()).filter { it.isEnabled }.mapNotNull { toTile(it) }
             }.getOrDefault(emptyList())
-        }.distinctBy { it.packageName + "/" + it.activity }
+        }
+        return (pinned + dynamic).distinctBy { it.packageName + "/" + it.activity }
     }
 
     /** Liste et icônes gardées sur le téléphone : l'accueil s'affiche tout de suite au lancement. */
